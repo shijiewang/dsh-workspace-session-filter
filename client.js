@@ -38,6 +38,7 @@ window.__ModuleLoader__.load({
       'filter.awaiting': '等待确认',
       'filter.awaitingShort': '待确认',
       'filter.unread': '未读',
+      'row.subagent': '子代理',
       'filter.today': '今日',
       'filter.favorite': '收藏',
       'status.service': 'DeepSeek 服务状态',
@@ -87,7 +88,6 @@ window.__ModuleLoader__.load({
       'manage.resize': '拖动调整宽度',
       'manage.digestsBack': '返回列表',
       'manage.digestMeta': '{size} · {time}',
-      'manage.missing': ' ({n} session directories were not found and were skipped)',
       'manage.missing': '（{n} 个会话找不到目录，已跳过）',
       'status.pollNote': '自检每 60 秒一次，命中 ETag 时复用上次结果（上游缓存 60 秒）',
       'status.recentNone': '近期没有故障记录',
@@ -156,6 +156,7 @@ window.__ModuleLoader__.load({
       'filter.awaiting': 'Awaiting confirmation',
       'filter.awaitingShort': 'Awaiting',
       'filter.unread': 'Unread',
+      'row.subagent': 'Subagent',
       'filter.today': 'Today',
       'filter.favorite': 'Favorites',
       'status.service': 'DeepSeek status',
@@ -656,15 +657,12 @@ window.__ModuleLoader__.load({
       const cutoff = range ? now - (RANGE_MS[range] || 0) : 0
       const rows = new Map()
       const base = []
+      const subRows = []
       for (const id of list.ids || []) {
         const summary = byId[id]
         if (!summary) continue
-        if (summary.origin === 'subagent') continue
         if (summary.blank && summary.id !== currentId) continue
-        if (archived.has(summary.id)) continue
         if (trashedIds.has(summary.id)) continue
-        if (diskFilter && !summary.blank && !diskFilter.has(bareSessionId(summary.id))) continue
-        if (cutoff && !(summary.updatedAt >= cutoff)) continue
         const status = statuses ? statuses.get(summary.id) : undefined
         const stamp = Number(summary.updatedAt) || 0
         const seen = loadSeen()
@@ -676,8 +674,21 @@ window.__ModuleLoader__.load({
         const row = buildRow(summary, status, runningSubagents(list, summary.id, statuses || new Map()), t, lastSeen)
         row.today = stamp >= startOfDay(now)
         row.favorite = isFavorite(summary.id)
+        row.subagent = summary.origin === 'subagent'
+        /* Rows that pass every record-side filter make up the ordinary lists.
+         * A session that is running or waiting on you is still worth surfacing
+         * when one of them says otherwise — it is archived, the relay's disk scan
+         * missed it (a subagent session's directory carries a prefix such as
+         * `mnemon-run-v1-` that never matches its catalog id), or it fell out of
+         * the recency window — so those become "live extras" the activity chips
+         * count and list, while 全部 and the time/unread chips stay quiet. */
+        const isLive = row.running || row.awaiting
+        const offDisk = Boolean(diskFilter) && !summary.blank && !diskFilter.has(bareSessionId(summary.id))
+        const ordinary = !row.subagent && !archived.has(summary.id) && !offDisk && !(cutoff && !(stamp >= cutoff))
+        if (!ordinary && !isLive) continue
         rows.set(summary.id, row)
-        base.push(row)
+        if (ordinary) base.push(row)
+        else subRows.push(row)
       }
 
       const matches = (row) => statusFilter === 'all'
@@ -686,14 +697,19 @@ window.__ModuleLoader__.load({
             : statusFilter === 'today' ? row.today
               : statusFilter === 'favorite' ? row.favorite
                 : row.unread)
+      const live = base.concat(subRows)
       const counts = {
         all: base.length,
-        running: base.filter((row) => row.running).length,
-        awaiting: base.filter((row) => row.awaiting).length,
+        running: live.filter((row) => row.running).length,
+        awaiting: live.filter((row) => row.awaiting).length,
         unread: base.filter((row) => row.unread).length,
         today: base.filter((row) => row.today).length,
         favorite: base.filter((row) => row.favorite).length,
       }
+      /* Live extras (subagent sessions, archived-but-running ones) only show up in
+       * the two chips that are about activity, never in the plain lists. */
+      const showSubagents = statusFilter === 'running' || statusFilter === 'awaiting'
+      const ordinaryIds = new Set(base.map((row) => row.id))
 
       const groups = []
       const accounted = new Set()
@@ -702,7 +718,9 @@ window.__ModuleLoader__.load({
         for (const id of workspace.sessionIds || []) {
           accounted.add(id)
           const row = rows.get(id)
-          if (row && matches(row)) members.push(row)
+          if (!row) continue
+          if (!ordinaryIds.has(row.id) && !showSubagents) continue
+          if (matches(row)) members.push(row)
         }
         if (members.length === 0) continue
         members.sort((left, right) => (right.updatedAt || 0) - (left.updatedAt || 0))
@@ -714,7 +732,9 @@ window.__ModuleLoader__.load({
       for (const id of list.ids || []) {
         if (accounted.has(id)) continue
         const row = rows.get(id)
-        if (row && matches(row)) stray.push(row)
+        if (!row) continue
+        if (!ordinaryIds.has(row.id) && !showSubagents) continue
+        if (matches(row)) stray.push(row)
       }
       if (stray.length > 0) {
         stray.sort((left, right) => (right.updatedAt || 0) - (left.updatedAt || 0))
@@ -853,6 +873,9 @@ window.__ModuleLoader__.load({
       const locked = managing && props.locked === true
       const picked = props.picked === true
       const meta = []
+      if (row.subagent === true) {
+        meta.push(h('span', { key: 'sub', className: 'dwsf-tag' }, t('row.subagent')))
+      }
       if (row.label !== '') {
         meta.push(h('span', { key: 'state', className: 'dwsf-state', 'data-state': row.dot }, row.label))
       }
@@ -2180,8 +2203,10 @@ window.__ModuleLoader__.load({
         type: 'button',
         className: 'dwsf-footChip',
         'data-filter': key,
-        'data-active': mode === key ? 'true' : 'false',
-        'aria-pressed': mode === key ? 'true' : 'false',
+        /* Highlight only while its popover is open: a chip that stays tinted
+         * reads as "this filter is applied" even when nothing is filtered. */
+        'data-active': open && mode === key ? 'true' : 'false',
+        'aria-pressed': open && mode === key ? 'true' : 'false',
         'aria-label': count > 0 ? `${label} \u00b7 ${count}` : label,
         onClick: () => openWith(key),
       },
@@ -2412,6 +2437,7 @@ window.__ModuleLoader__.load({
 .dwsf-title{flex:1;min-width:0;margin:0 6px 0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dwsf-row[data-blank="true"] .dwsf-title{color:var(--dsw-alias-label-tertiary)}
 .dwsf-meta{flex:none;display:flex;align-items:center;gap:10px}
+.dwsf-tag{flex:none;padding:0 4px;height:14px;line-height:12px;border-radius:3px;font-size:9px;border:.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-tertiary)}
 .dwsf-state{white-space:nowrap;font-size:12px;line-height:16px}
 .dwsf-state[data-state="ongoing"]{color:var(--dsw-alias-state-success-primary)}
 .dwsf-state[data-state="warning"]{color:var(--dsw-alias-state-warn-primary)}
