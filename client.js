@@ -6,6 +6,7 @@ window.__ModuleLoader__.load({
     const { useEffect, useRef, useState } = React
 
     const PANEL_ID = 'session-filter'
+    const PACKAGE_NAME = 'dsh-workspace-session-filter'
     const NS = 'workspace-session-filter'
     const MINUTE = 60 * 1000
     const HOUR = 60 * MINUTE
@@ -17,14 +18,6 @@ window.__ModuleLoader__.load({
       { key: 'month', ms: 30 * DAY },
     ]
     const RANGE_MS = { day: DAY, '3days': 3 * DAY, week: 7 * DAY, month: 30 * DAY }
-
-    /** Local midnight for `now`, so "today" matches the clock the user reads. */
-    function startOfDay(now) {
-      const date = new Date(now)
-      date.setHours(0, 0, 0, 0)
-      return date.getTime()
-    }
-
     /* ------------------------------------------------------------------ *
      * Dictionaries
      * ------------------------------------------------------------------ */
@@ -39,8 +32,68 @@ window.__ModuleLoader__.load({
       'filter.awaitingShort': '待确认',
       'filter.unread': '未读',
       'row.subagent': '子代理',
-      'filter.today': '今日',
+      'recent.today': '当天',
+      'recent.day': '近一天',
+      'recent.3days': '近三天',
+      'recent.week': '近一周',
+      'recent.month': '近一个月',
+      'recent.hint.today': '最后一次活动在今天（本地零点之后）',
+      'recent.hint.day': '最后一次活动在最近 24 小时内',
+      'recent.hint.3days': '最后一次活动在最近 3 天内',
+      'recent.hint.week': '最后一次活动在最近 7 天内',
+      'recent.hint.month': '最后一次活动在最近 30 天内',
       'filter.favorite': '收藏',
+      'filter.hint.all': '所有可见会话（不含子代理与归档）',
+      'filter.hint.running': '正在运行、或排队中的会话',
+      'filter.hint.awaiting': '等你回答、等你审批或等你确认计划',
+      'filter.hint.unread': '跑完还没看，或最近有新内容',
+      'filter.hint.archived': '只列出已归档的会话',
+      'filter.hint.favorite': '点过收藏的会话',
+      'filter.groupStatus': '筛选',
+      'filter.groupScope': '范围',
+      'filter.groupBatch': '批量',
+      'filter.grouping': '分组',
+      'filter.groupingHint': '按工作区分组显示',
+      'filter.workspace': '按工作区筛选',
+      'filter.workspaceHint': '只看某一个工作区的会话',
+      'filter.allWorkspaces': '所有工作区',
+      'filter.ungrouped': '未归类',
+      'col.session': '会话',
+      'col.workspace': '工作区',
+      'col.time': '时间',
+      'col.timeHint': '按最后活动时间排序，点击切换升序/降序',
+      'col.sessionHint': '按会话名排序，点击切换升序/降序',
+      'col.workspaceHint': '按工作区排序，点击切换升序/降序',
+      'col.actions': '操作',
+      'show.archived': '已归档',
+      'row.archived': '已归档',
+      'action.digest': '生成总结文档',
+      'action.archive': '归档',
+      'action.unarchive': '恢复',
+      'action.delete': '删除',
+      'action.deleteHint': '从磁盘直接删除：不进回收站，也不生成摘要',
+      'action.more': '更多',
+      'action.filterWorkspace': '只看这个工作区，再点一次取消',
+      'action.deleteTitle': '删除这个会话？',
+      'action.deleteBody': '确定后会直接删除磁盘上的会话目录，不写摘要、不进回收站，无法恢复。',
+      'action.deleteConfirm': '删除',
+      'action.runningBlocked': '会话正在运行，不能删除；先结束它再试',
+  'action.currentBlocked': '当前会话不能删除；先切到别的会话再试',
+      'manage.archive': '归档',
+      'manage.unarchive': '恢复',
+      'manage.archived': '已归档 {n} 个会话',
+      'manage.unarchived': '已恢复 {n} 个会话',
+      'manage.digestsDir': '目录：{path}',
+      'settings.digestDir': '总结文档目录',
+      'settings.digestDirHint': '生成总结文档时写入这里。留空表示当前数据目录下的 session-digests/，支持 ~ 与相对路径。',
+      'settings.digestDirPlaceholder': '例如 ~/Documents/dsh-digests',
+      'settings.digestDirSave': '保存',
+      'settings.digestDirReset': '恢复默认',
+      'settings.digestDirSaved': '已保存，下一次生成会写入这里。',
+      'settings.detailTitle': '会话筛选设置',
+      'settings.recent': '近期范围',
+      'settings.recentHint': '底部筛选条的近期按钮显示所选范围：当天按本地零点起算，其余按滚动时长计算。',
+      'settings.recentSaved': '已保存',
       'status.service': 'DeepSeek 服务状态',
       'status.serviceOk': '服务正常',
       'status.serviceDegraded': '部分服务异常',
@@ -69,12 +122,15 @@ window.__ModuleLoader__.load({
       'manage.trashed': '已把 {n} 个会话移入回收站（刷新窗口后列表更新）',
       'manage.failed': '执行失败：{error}',
       'manage.offline': '本地中继未运行，重启应用后再试',
-      'manage.locked': '当前打开的会话不能移入回收站',
+      'manage.locked': '当前打开的会话不能删除，请先切换到其他会话',
       'manage.purgeTitle': '永久删除这些会话？',
       'manage.purgeBody': '会先写出一份 Markdown 摘要（{n} 个会话），随后直接删除磁盘上的会话目录，**不进入回收站、无法恢复**。',
       'manage.purgeOk': '永久删除',
       'manage.purged': '已永久删除 {n} 个会话',
+      'manage.purgedSkipped': '已永久删除 {n} 个会话；{s} 个正在运行，已跳过',
+      'manage.purgeRunning': '选中的会话都在运行中，不能删除',
       'manage.purgeAsk': '我明白这会永久删除，无法恢复',
+      'manage.purgeGuard': '只有已归档的会话可以永久删除：先归档，或改用移入回收站',
       'manage.hint': '勾选后可导出摘要或移入回收站',
       'manage.digests': '摘要文件',
       'manage.digestsTitle': '导出的摘要文件',
@@ -107,11 +163,9 @@ window.__ModuleLoader__.load({
       'status.fails': '连续 {n} 次失败，仍在使用最后一次成功的数据',
       'status.refresh': '立即刷新',
       'status.refreshing': '刷新中…',
-      'settings.nav': '在左侧导航显示',
-      'settings.on': '已开启',
-      'settings.off': '已关闭',
       'settings.openLink': '打开会话筛选',
-      'settings.navHint': '打开后左侧导航多一个「会话筛选」入口，可打开完整筛选面板；关闭时侧边栏底部的筛选条照常可用。',
+      'settings.openSettings': '设置',
+      'settings.openSettingsHint': '打开插件详情页中的会话筛选设置',
       'settings.panel': '完整筛选面板',
       'settings.panelHint': '在中间栏打开完整视图：全部 / 运行中 / 等待确认 / 未读，外加按时间窗筛选。',
       'settings.openPanel': '打开面板',
@@ -123,7 +177,7 @@ window.__ModuleLoader__.load({
       'range.3days': '最近三天',
       'range.week': '最近一周',
       'range.month': '最近一个月',
-      'group.ungrouped': '未分组',
+      'group.ungrouped': '未命名工作区',
       'group.count': '{n} 个',
       'session.new': '新会话',
       'session.untitled': '未命名会话',
@@ -157,8 +211,67 @@ window.__ModuleLoader__.load({
       'filter.awaitingShort': 'Awaiting',
       'filter.unread': 'Unread',
       'row.subagent': 'Subagent',
-      'filter.today': 'Today',
+      'recent.today': 'Today',
+      'recent.day': 'Last day',
+      'recent.3days': 'Last 3 days',
+      'recent.week': 'Last week',
+      'recent.month': 'Last month',
+      'recent.hint.today': 'Last activity today (since local midnight)',
+      'recent.hint.day': 'Last activity within the last 24 hours',
+      'recent.hint.3days': 'Last activity within the last 3 days',
+      'recent.hint.week': 'Last activity within the last 7 days',
+      'recent.hint.month': 'Last activity within the last 30 days',
       'filter.favorite': 'Favorites',
+      'filter.hint.all': 'Every visible session (subagents and archived ones are opt-in)',
+      'filter.hint.running': 'Running now, or queued behind current work',
+      'filter.hint.awaiting': 'Waiting on your answer, approval or plan review',
+      'filter.hint.unread': 'Finished and not opened yet, or new activity since you last looked',
+      'filter.hint.archived': 'Only archived sessions are listed',
+      'filter.hint.favorite': 'Sessions you starred',
+      'filter.groupStatus': 'Filter',
+      'filter.groupScope': 'Scope',
+      'filter.groupBatch': 'Batch',
+      'filter.grouping': 'Group',
+      'filter.groupingHint': 'Group rows by workspace',
+      'filter.workspace': 'Filter by workspace',
+      'filter.workspaceHint': 'Only sessions in one workspace',
+      'filter.allWorkspaces': 'All workspaces',
+      'filter.ungrouped': 'No workspace',
+      'col.session': 'Session',
+      'col.workspace': 'Workspace',
+      'col.time': 'Time',
+      'col.timeHint': 'Sorted by last activity; click to reverse',
+      'col.sessionHint': 'Sort by session name; click to reverse',
+      'col.workspaceHint': 'Sort by workspace; click to reverse',
+      'col.actions': 'Actions',
+      'show.archived': 'Archived',
+      'row.archived': 'Archived',
+      'action.digest': 'Write digest',
+      'action.archive': 'Archive',
+      'action.unarchive': 'Restore',
+      'action.delete': 'Delete',
+      'action.deleteHint': 'Deletes the directory from disk: no trash copy, no digest',
+      'action.more': 'More',
+      'action.filterWorkspace': 'Show only this workspace; click again to clear',
+      'action.deleteTitle': 'Delete this session?',
+      'action.deleteBody': 'The session directory will be removed from disk right away: no digest, no trash copy, no undo.',
+      'action.deleteConfirm': 'Delete',
+      'action.runningBlocked': 'This session is running, so it cannot be deleted — end it first',
+      'manage.archive': 'Archive',
+      'manage.unarchive': 'Restore',
+      'manage.archived': 'Archived {n} sessions',
+      'manage.unarchived': 'Restored {n} sessions',
+      'manage.digestsDir': 'Folder: {path}',
+      'settings.digestDir': 'Digest folder',
+      'settings.digestDirHint': 'Digests are written here. Leave empty for session-digests/ inside the current data directory; ~ and relative paths are supported.',
+      'settings.digestDirPlaceholder': 'for example ~/Documents/dsh-digests',
+      'settings.digestDirSave': 'Save',
+      'settings.digestDirReset': 'Use default',
+      'settings.digestDirSaved': 'Saved. The next digest goes here.',
+      'settings.detailTitle': 'Session filter settings',
+      'settings.recent': 'Recent range',
+      'settings.recentHint': 'The footer chip is named after the chosen range: today starts at local midnight; the others are rolling windows.',
+      'settings.recentSaved': 'Saved',
       'status.service': 'DeepSeek status',
       'status.serviceOk': 'Operational',
       'status.serviceDegraded': 'Partial degradation',
@@ -187,12 +300,15 @@ window.__ModuleLoader__.load({
       'manage.trashed': 'Moved {n} sessions to the trash (reload to refresh the list)',
       'manage.failed': 'Failed: {error}',
       'manage.offline': 'The local relay is not running; restart the app and retry',
-      'manage.locked': 'The open session cannot be moved to the trash',
+      'manage.locked': 'The open session cannot be deleted — switch to another session first',
       'manage.purgeTitle': 'Delete these sessions for good?',
       'manage.purgeBody': 'A Markdown digest of the {n} selected sessions is written first, then their directories are deleted from disk — **no trash, no undo**.',
       'manage.purgeOk': 'Delete permanently',
       'manage.purged': 'Deleted {n} sessions permanently',
+      'manage.purgedSkipped': 'Deleted {n} sessions permanently; skipped {s} that are running',
+      'manage.purgeRunning': 'Every selected session is running, so none can be deleted',
       'manage.purgeAsk': 'I understand this is permanent and deletes files',
+      'manage.purgeGuard': 'Only archived sessions can be deleted for good: archive them first, or use the trash',
       'manage.hint': 'Tick sessions to export a digest or move them to the trash',
       'manage.digests': 'Digests',
       'manage.digestsTitle': 'Exported digests',
@@ -221,11 +337,9 @@ window.__ModuleLoader__.load({
       'status.fails': '{n} failed checks in a row — still showing the last good reading',
       'status.refresh': 'Refresh now',
       'status.refreshing': 'Refreshing…',
-      'settings.nav': 'Show in the left navigation',
-      'settings.on': 'On',
-      'settings.off': 'Off',
       'settings.openLink': 'Open the filter',
-      'settings.navHint': 'Adds a Session filter entry to the left navigation that opens the full panel. The filter bar at the foot of the sidebar keeps working either way.',
+      'settings.openSettings': 'Settings',
+      'settings.openSettingsHint': 'Open the session filter settings on this plugin page',
       'settings.panel': 'Full filter panel',
       'settings.panelHint': 'Open the wide view in the centre column: all / running / awaiting / unread, plus the time-window menu.',
       'settings.openPanel': 'Open panel',
@@ -237,7 +351,7 @@ window.__ModuleLoader__.load({
       'range.3days': 'Last 3 days',
       'range.week': 'Last 7 days',
       'range.month': 'Last 30 days',
-      'group.ungrouped': 'Ungrouped',
+      'group.ungrouped': 'Untitled workspace',
       'group.count': '{n}',
       'session.new': 'New session',
       'session.untitled': 'Untitled session',
@@ -303,6 +417,19 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function ArchiveGlyph(props) {
+      const size = props && props.size ? props.size : 14
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 16 16', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round',
+        'aria-hidden': 'true', focusable: 'false',
+      },
+        h('path', { d: 'M2.4 4.3h11.2v2.2H2.4z' }),
+        h('path', { d: 'M3.5 6.5v6.6h9v-6.6' }),
+        h('path', { d: 'M6.4 9.1h3.2' })
+      )
+    }
+
     function TrashGlyph(props) {
       const size = props && props.size ? props.size : 14
       return h('svg', {
@@ -315,15 +442,6 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M4.2 4.4l.6 8.1h6.4l.6-8.1' }),
         h('path', { d: 'M6.7 6.7v3.6M9.3 6.7v3.6' })
       )
-    }
-
-    function StarGlyph() {
-      return h('svg', {
-        viewBox: '0 0 16 16', width: 13, height: 13, fill: 'currentColor',
-        'aria-hidden': 'true', focusable: 'false',
-      }, h('path', {
-        d: 'M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z',
-      }))
     }
 
     function CheckGlyph() {
@@ -432,6 +550,134 @@ window.__ModuleLoader__.load({
       return null
     }
 
+    /** Where digests are written. Empty means the Host's default folder. */
+    const DIGEST_DIR_KEY = 'dsh-workspace-session-filter:digestdir.v1'
+
+    function readDigestDir() {
+      const store = storageOrNull()
+      if (!store) return ''
+      try {
+        return store.getItem(DIGEST_DIR_KEY) || ''
+      } catch (error) {
+        return ''
+      }
+    }
+
+    function saveDigestDir(value) {
+      const store = storageOrNull()
+      if (!store) return
+      try {
+        const next = String(value || '').trim()
+        if (next === '') store.removeItem(DIGEST_DIR_KEY)
+        else store.setItem(DIGEST_DIR_KEY, next)
+      } catch (error) {
+        /* storage may be full or blocked; the value still applies to this mount */
+      }
+    }
+
+    /**
+     * How "Recent" is counted: one fixed choice at a time, and the footer chip
+     * carries the chosen name instead of a generic "Recent".
+     *
+     * "today" is measured from local midnight, which matters when the workday
+     * must not spill over from yesterday evening; the others are rolling
+     * windows. Stored beside the digest folder and read on every derive, so a
+     * change on the plugin detail page lands without a reload.
+     */
+    const RECENT_KEY = 'dsh-workspace-session-filter:recent.v1'
+    const RECENT_DEFAULT_KEY = 'day'
+    const RECENT_OPTIONS = [
+      { key: 'today', ms: 0 },
+      { key: 'day', ms: DAY },
+      { key: '3days', ms: 3 * DAY },
+      { key: 'week', ms: 7 * DAY },
+      { key: 'month', ms: 30 * DAY },
+    ]
+
+    function startOfDay(ms) {
+      const date = new Date(ms)
+      date.setHours(0, 0, 0, 0)
+      return date.getTime()
+    }
+
+    function normalizeRecent(payload) {
+      if (payload && typeof payload === 'object') {
+        if (RECENT_OPTIONS.some((option) => option.key === payload.key)) return { key: payload.key }
+        /* v1 kept a rolling hour count beside a "today" mode; map that shape
+         * onto the nearest fixed window so an old choice still applies. */
+        if (payload.mode === 'today') return { key: 'today' }
+        if (payload.mode === 'rolling') {
+          const hours = Number(payload.hours)
+          if (Number.isFinite(hours) && hours >= 1) {
+            if (hours <= 24) return { key: 'day' }
+            if (hours <= 72) return { key: '3days' }
+            if (hours <= 168) return { key: 'week' }
+            return { key: 'month' }
+          }
+        }
+      }
+      return { key: RECENT_DEFAULT_KEY }
+    }
+
+    function recentMs(key) {
+      const option = RECENT_OPTIONS.find((entry) => entry.key === key)
+      return option ? option.ms : DAY
+    }
+
+    function readRecentConfig() {
+      const store = storageOrNull()
+      if (!store) return normalizeRecent(null)
+      try {
+        return normalizeRecent(JSON.parse(store.getItem(RECENT_KEY) || 'null'))
+      } catch (error) {
+        return normalizeRecent(null)
+      }
+    }
+
+    function saveRecentConfig(payload) {
+      const config = normalizeRecent(payload)
+      const store = storageOrNull()
+      try {
+        if (store) store.setItem(RECENT_KEY, JSON.stringify(config))
+      } catch (error) {
+        /* storage may be full or blocked; the value still applies to this mount */
+      }
+      try {
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function'
+          && typeof CustomEvent === 'function') {
+          window.dispatchEvent(new CustomEvent('dwsf:recent', { detail: config }))
+        }
+      } catch (error) {
+        /* a host without CustomEvent just skips the live refresh */
+      }
+      return config
+    }
+
+    /** True when the stamp falls inside the configured recent window. */
+    function withinRecent(stamp, now, config) {
+      const value = Number(stamp) || 0
+      if (value <= 0) return false
+      const rule = config || readRecentConfig()
+      if (rule.key === 'today') return value >= startOfDay(now)
+      return now - value <= recentMs(rule.key)
+    }
+
+    /** Config plus live updates, so Settings and the chips never disagree. */
+    function useRecentConfig() {
+      const [config, setConfig] = useState(() => readRecentConfig())
+      useEffect(() => {
+        if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined
+        const sync = () => setConfig(readRecentConfig())
+        window.addEventListener('storage', sync)
+        window.addEventListener('dwsf:recent', sync)
+        return () => {
+          window.removeEventListener('storage', sync)
+          window.removeEventListener('dwsf:recent', sync)
+        }
+      }, [])
+      return config
+    }
+
     /** Sessions the user starred, kept in this browser only. */
     const FAV_KEY = 'dsh-workspace-session-filter:fav.v1'
     const favoriteCache = { loaded: false, set: new Set() }
@@ -481,53 +727,12 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /* ---------------------------- navigation toggle --------------------------- *
-     * The left-nav icon is opt-in: the sidebar already carries four panel cells and
-     * most visits start at the sidebar-foot bar. The preference shares the same
-     * localStorage store as the seen stamps, and the registration follows it, so a
-     * hidden entry leaves no empty cell behind the panel list.
-     * ------------------------------------------------------------------ */
-    const NAV_KEY = 'dsh-workspace-session-filter:nav.v1'
-    const navState = { value: null, listeners: new Set() }
-
-    function navStorage() {
+    function storageOrNull() {
       try {
         return typeof localStorage === 'undefined' ? null : localStorage
       } catch (error) {
         return null
       }
-    }
-
-    function navVisible() {
-      if (navState.value !== null) return navState.value
-      const store = navStorage()
-      let value = false
-      if (store) {
-        try { value = store.getItem(NAV_KEY) === '1' } catch (error) { value = false }
-      }
-      navState.value = value
-      return value
-    }
-
-    function setNavVisible(next) {
-      const value = next === true
-      if (navVisible() === value) return
-      navState.value = value
-      const store = navStorage()
-      if (store) {
-        try {
-          if (value) store.setItem(NAV_KEY, '1')
-          else store.removeItem(NAV_KEY)
-        } catch (error) { /* storage may be full or blocked */ }
-      }
-      for (const listener of Array.from(navState.listeners)) {
-        try { listener(value) } catch (error) { console.error('[workspace-session-filter] nav listener failed', error) }
-      }
-    }
-
-    function subscribeNav(listener) {
-      navState.listeners.add(listener)
-      return () => { navState.listeners.delete(listener) }
     }
 
     function loadSeen() {
@@ -635,7 +840,7 @@ window.__ModuleLoader__.load({
       return null
     }
 
-    function deriveView(props, statusFilter, range, now) {
+    function deriveView(props, statusFilter, range, now, archivedLocal, recentConfig, workspaceFilter, sortDir, grouping, sortKey) {
       const list = props.useSessions((state) => state)
       const workspaces = props.useWorkspaces((state) => state)
       const statuses = props.useSessionStatus((state) => state)
@@ -654,15 +859,51 @@ window.__ModuleLoader__.load({
        * knows about, otherwise every row would look deleted. */
       const diskFilter = usableDiskIds(list.ids || [])
       const archived = new Set(workspaces.archivedSessionIds || [])
+      /* A local override covers the moment between asking the Host to archive a
+       * session and the workspace store echoing that change back. */
+      const isArchived = (id) => (archivedLocal && archivedLocal.has(id)
+        ? archivedLocal.get(id)
+        : archived.has(id))
       const cutoff = range ? now - (RANGE_MS[range] || 0) : 0
+      const recentRule = recentConfig || readRecentConfig()
+      /* The workspace column and the workspace filter both read from this map,
+       * so a session the catalog knows but no workspace lists still renders. */
+      const workspaceTitle = new Map()
+      const workspaceOwner = new Map()
+      const workspaceOptions = []
+      for (const workspace of workspaces.items || []) {
+        const title = (workspace.title || '').trim() || basename(workspace.path) || t('group.ungrouped')
+        workspaceOptions.push({ value: workspace.workspaceId, label: title })
+        for (const id of workspace.sessionIds || []) {
+          workspaceTitle.set(id, title)
+          workspaceOwner.set(id, workspace.workspaceId)
+        }
+      }
+      /* One comparator behind the three sortable headers: time by default, name
+       * and workspace when those headers are clicked. Ties fall back to the name
+       * so equal workspaces keep a readable order. */
+      const direction = sortDir === 'asc' ? 1 : -1
+      const compareRows = (left, right) => {
+        if (sortKey === 'title') return (left.title || '').localeCompare(right.title || '', 'zh-Hans-CN')
+        if (sortKey === 'workspace') {
+          const byWorkspace = (left.workspaceTitle || '').localeCompare(right.workspaceTitle || '', 'zh-Hans-CN')
+          if (byWorkspace !== 0) return byWorkspace
+          return (left.title || '').localeCompare(right.title || '', 'zh-Hans-CN')
+        }
+        return (left.updatedAt || 0) - (right.updatedAt || 0)
+      }
+      const byOrder = (left, right) => direction * compareRows(left, right)
       const rows = new Map()
       const base = []
       const subRows = []
+      let archivedSeen = 0
+      const archivedIds = new Set()
+      const includeArchived = statusFilter === 'archived'
       for (const id of list.ids || []) {
         const summary = byId[id]
         if (!summary) continue
         if (summary.blank && summary.id !== currentId) continue
-        if (trashedIds.has(summary.id)) continue
+        if (trashedIds.has(bareSessionId(summary.id))) continue
         const status = statuses ? statuses.get(summary.id) : undefined
         const stamp = Number(summary.updatedAt) || 0
         const seen = loadSeen()
@@ -672,9 +913,25 @@ window.__ModuleLoader__.load({
           if (lastSeen === undefined) lastSeen = stamp
         }
         const row = buildRow(summary, status, runningSubagents(list, summary.id, statuses || new Map()), t, lastSeen)
-        row.today = stamp >= startOfDay(now)
+        /* `summary.updatedAt` is `max(createdAt, lastPromptAt)` in the shipped
+         * controller, so it tracks the last submitted prompt, not the last
+         * activity. A session working through a long turn — or one whose list
+         * metadata has not reached this window yet — keeps a stale stamp and
+         * would drop out of 近期 while 运行中 still lists it. A live session is
+         * recent by definition, so recency is judged against the live flags as
+         * well as the stamp. */
+        const isLive = row.running || row.awaiting
+        row.recent = isLive || withinRecent(stamp, now, recentRule)
         row.favorite = isFavorite(summary.id)
         row.subagent = summary.origin === 'subagent'
+        row.archived = isArchived(summary.id)
+        row.current = summary.id === currentId
+        row.workspaceTitle = workspaceTitle.get(summary.id) || ''
+        row.workspaceId = workspaceOwner.get(summary.id) || ''
+        if (row.archived) {
+          archivedSeen += 1
+          archivedIds.add(summary.id)
+        }
         /* Rows that pass every record-side filter make up the ordinary lists.
          * A session that is running or waiting on you is still worth surfacing
          * when one of them says otherwise — it is archived, the relay's disk scan
@@ -682,9 +939,17 @@ window.__ModuleLoader__.load({
          * `mnemon-run-v1-` that never matches its catalog id), or it fell out of
          * the recency window — so those become "live extras" the activity chips
          * count and list, while 全部 and the time/unread chips stay quiet. */
-        const isLive = row.running || row.awaiting
         const offDisk = Boolean(diskFilter) && !summary.blank && !diskFilter.has(bareSessionId(summary.id))
-        const ordinary = !row.subagent && !archived.has(summary.id) && !offDisk && !(cutoff && !(stamp >= cutoff))
+        /* Archived sessions are opt-in: they join the ordinary lists only while
+         * the 已归档 filter is on, and then only behind their own tag. A subagent
+         * stays out of the plain lists unless it is archived, which is a
+         * deliberate act by the user. */
+        const ordinary = !offDisk
+          && (row.archived ? includeArchived : !row.subagent)
+          /* The range only ever narrows what the stamp can prove. A live session
+           * is inside every range — its stamp may predate the window because a
+           * long turn was started before it. */
+          && !(cutoff && !isLive && !(stamp >= cutoff))
         if (!ordinary && !isLive) continue
         rows.set(summary.id, row)
         if (ordinary) base.push(row)
@@ -692,19 +957,27 @@ window.__ModuleLoader__.load({
       }
 
       const matches = (row) => statusFilter === 'all'
-        || (statusFilter === 'running' ? row.running
+        || (statusFilter === 'archived' ? row.archived
+        : statusFilter === 'running' ? row.running
           : statusFilter === 'awaiting' ? row.awaiting
-            : statusFilter === 'today' ? row.today
+            : statusFilter === 'recent' ? row.recent
               : statusFilter === 'favorite' ? row.favorite
                 : row.unread)
       const live = base.concat(subRows)
+      /* Archived rows are in these lists only while the 已归档 filter is on, so
+       * the plain chips must not count them: 全部 stays "sessions you are still
+       * working with", 已归档 counts the rest. */
+      const plain = base.filter((row) => row.archived !== true)
       const counts = {
-        all: base.length,
+        all: plain.length,
+        /* Activity chips stay cross-cutting: a session that is running or
+         * waiting on you is worth surfacing even after it was archived. */
         running: live.filter((row) => row.running).length,
         awaiting: live.filter((row) => row.awaiting).length,
-        unread: base.filter((row) => row.unread).length,
-        today: base.filter((row) => row.today).length,
-        favorite: base.filter((row) => row.favorite).length,
+        unread: plain.filter((row) => row.unread).length,
+        recent: plain.filter((row) => row.recent).length,
+        favorite: plain.filter((row) => row.favorite).length,
+        archived: archivedSeen,
       }
       /* Live extras (subagent sessions, archived-but-running ones) only show up in
        * the two chips that are about activity, never in the plain lists. */
@@ -715,37 +988,56 @@ window.__ModuleLoader__.load({
       const accounted = new Set()
       for (const workspace of workspaces.items || []) {
         const members = []
+        const inScope = !workspaceFilter || workspaceFilter === workspace.workspaceId
         for (const id of workspace.sessionIds || []) {
           accounted.add(id)
+          if (!inScope) continue
           const row = rows.get(id)
           if (!row) continue
           if (!ordinaryIds.has(row.id) && !showSubagents) continue
           if (matches(row)) members.push(row)
         }
         if (members.length === 0) continue
-        members.sort((left, right) => (right.updatedAt || 0) - (left.updatedAt || 0))
+        members.sort(byOrder)
         const title = (workspace.title || '').trim() || basename(workspace.path) || t('group.ungrouped')
         groups.push({ key: workspace.workspaceId, title, rows: members })
       }
 
       const stray = []
+      const strayInScope = !workspaceFilter || workspaceFilter === '__ungrouped__'
       for (const id of list.ids || []) {
-        if (accounted.has(id)) continue
+        if (accounted.has(id) || !strayInScope) continue
         const row = rows.get(id)
         if (!row) continue
         if (!ordinaryIds.has(row.id) && !showSubagents) continue
         if (matches(row)) stray.push(row)
       }
       if (stray.length > 0) {
-        stray.sort((left, right) => (right.updatedAt || 0) - (left.updatedAt || 0))
+        stray.sort(byOrder)
         groups.push({ key: '__ungrouped__', title: '', rows: stray })
+      }
+
+      const workspaceTotal = groups.length
+      /* A flat table is the default: one header, one sort order across every
+       * session, the workspace column carrying what the group titles used to. */
+      if (grouping !== true) {
+        const all = []
+        for (const group of groups) for (const row of group.rows) all.push(row)
+        all.sort(byOrder)
+        groups.length = 0
+        if (all.length > 0) groups.push({ key: '__all__', title: '', rows: all })
       }
 
       return {
         t,
         groups,
+        workspaceOptions,
+        workspaceTotal,
         catalogIds: list.ids || [],
         counts,
+        /* Permanent deletion is archived-only: the panel needs the full set,
+         * not just the rows the active filter kept. */
+        archivedIds,
         currentId,
         total: groups.reduce((sum, group) => sum + group.rows.length, 0),
         loading: list.phase !== undefined && list.phase !== 'ready' && base.length === 0,
@@ -762,6 +1054,7 @@ window.__ModuleLoader__.load({
         className: 'dwsf-filter',
         'data-active': props.active ? 'true' : 'false',
         'aria-pressed': props.active ? 'true' : 'false',
+        title: props.title,
         onClick: props.onClick,
       },
         h('span', null, props.label),
@@ -776,6 +1069,7 @@ window.__ModuleLoader__.load({
       const t = props.t
       const value = props.value === undefined ? null : props.value
       const activeRange = value ? RANGES.find((entry) => entry.key === value) : undefined
+      /* The 更多 menu carries the rolling time ranges. */
       const label = activeRange ? t('range.' + activeRange.key) : t('filter.more')
 
       useEffect(() => {
@@ -866,6 +1160,88 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** One hover action on a session row; it must not also open the session. */
+    /* The operations column lists what can be done as words: an icon alone makes
+     * the reader hover to find out, and this column is scanned, not explored. */
+    function RowAction(props) {
+      /* A disabled button fires no pointer events, so its tooltip would never
+       * appear; the wrapper carries the reason for hover instead. */
+      const button = h('button', {
+        type: 'button',
+        className: 'dwsf-act',
+        'data-tone': props.tone || 'normal',
+        disabled: props.disabled === true ? true : undefined,
+        title: props.disabled === true ? props.blockedHint : (props.hint || props.label),
+        'aria-label': props.disabled === true ? `${props.label} — ${props.blockedHint}` : props.label,
+        onClick: (event) => {
+          event.stopPropagation()
+          props.onClick()
+        },
+      }, props.label)
+      if (props.disabled !== true) return button
+      return h('span', { className: 'dwsf-actWrap', title: props.blockedHint }, button)
+    }
+
+    /** The actions a row does not need every day, kept one click deep. */
+    function RowMenu(props) {
+      const [open, setOpen] = useState(false)
+      const [anchor, setAnchor] = useState(null)
+      const wrap = useRef(null)
+      useEffect(() => {
+        if (!open) return undefined
+        const close = (event) => {
+          if (wrap.current && !wrap.current.contains(event.target)) setOpen(false)
+        }
+        const escape = (event) => {
+          if (event.key === 'Escape') setOpen(false)
+        }
+        document.addEventListener('mousedown', close)
+        document.addEventListener('keydown', escape)
+        return () => {
+          document.removeEventListener('mousedown', close)
+          document.removeEventListener('keydown', escape)
+        }
+      }, [open])
+      const toggle = (event) => {
+        event.stopPropagation()
+        const rect = event.currentTarget.getBoundingClientRect()
+        const right = Math.round(Math.max(8, window.innerWidth - rect.right))
+        /* Two items fit in ~90px; flip above the button when the row sits low. */
+        const below = rect.bottom + 96 < window.innerHeight
+        setAnchor(below
+          ? { top: Math.round(rect.bottom + 4), right }
+          : { bottom: Math.round(window.innerHeight - rect.top + 4), right })
+        setOpen((value) => !value)
+      }
+      return h('span', { className: 'dwsf-rowMenuWrap', ref: wrap },
+        h('button', {
+          type: 'button',
+          className: 'dwsf-act dwsf-more',
+          'aria-haspopup': 'menu',
+          'aria-expanded': open ? 'true' : 'false',
+          title: props.label,
+          onClick: toggle,
+        }, props.label, h('span', { className: 'dwsf-caret', 'aria-hidden': 'true' }, '\u25be')),
+        open && anchor
+          ? h('div', {
+              className: 'dwsf-rowMenu',
+              role: 'menu',
+              style: { top: anchor.top + 'px', right: anchor.right + 'px' },
+            }, props.items.map((item) => h('button', {
+              key: item.key,
+              type: 'button',
+              role: 'menuitem',
+              className: 'dwsf-rowMenuItem',
+              onClick: (event) => {
+                event.stopPropagation()
+                setOpen(false)
+                item.onClick()
+              },
+            }, item.label)))
+          : null
+      )
+    }
+
     function SessionRow(props) {
       const row = props.row
       const t = props.t
@@ -876,15 +1252,27 @@ window.__ModuleLoader__.load({
       if (row.subagent === true) {
         meta.push(h('span', { key: 'sub', className: 'dwsf-tag' }, t('row.subagent')))
       }
+      if (row.archived === true) {
+        meta.push(h('span', { key: 'arc', className: 'dwsf-tag', 'data-archived': 'true' }, t('row.archived')))
+      }
       if (row.label !== '') {
         meta.push(h('span', { key: 'state', className: 'dwsf-state', 'data-state': row.dot }, row.label))
       }
       const time = row.blank ? '' : timeLabel(row.updatedAt, props.now, t)
-      if (time !== '') {
-        meta.push(h('span', {
-          key: 'time', className: 'dwsf-time', title: t('time.ago', { t: time }),
-        }, time))
+      /* The panel draws a real table (workspace + time columns under a header);
+       * the sidebar popover keeps the compact single-line row. */
+      const columns = props.columns === true
+      /* The sidebar popover stacks two lines per row (title, then state + time)
+       * under a workspace heading; the panel keeps the single-line table row. */
+      const stacked = props.stacked === true && !columns
+      /* The popover keeps the time on the title line, at the far right; the
+       * second line only carries tags and the run state. */
+      if (!stacked && !columns && time !== '') {
+        meta.push(h('span', { key: 'time', className: 'dwsf-time', title: t('time.ago', { t: time }) }, time))
       }
+      const timeNode = stacked && time !== ''
+        ? h('span', { className: 'dwsf-time', title: t('time.ago', { t: time }) }, time)
+        : null
       const activate = () => {
         if (managing) {
           if (!locked) props.onToggle(row.id)
@@ -892,6 +1280,13 @@ window.__ModuleLoader__.load({
         }
         props.onOpen(row.id)
       }
+
+      const dotNode = h('span', { className: 'dwsf-dotSlot', 'data-managing': managing ? 'true' : 'false' },
+        managing
+          ? h('span', { className: 'dwsf-check', 'data-on': picked ? 'true' : 'false', 'aria-hidden': 'true' },
+              picked ? h(CheckGlyph, null) : null)
+          : h(StatusDot, { state: row.dot }))
+      const titleNode = h('span', { className: 'dwsf-title' }, row.title)
 
       return h('div', {
         className: 'dwsf-row',
@@ -903,6 +1298,7 @@ window.__ModuleLoader__.load({
         'data-managing': managing ? 'true' : 'false',
         'data-picked': picked ? 'true' : 'false',
         'data-locked': locked ? 'true' : 'false',
+        'data-stacked': stacked ? 'true' : 'false',
         title: locked ? t('manage.locked') : row.title,
         'aria-pressed': managing ? (picked ? 'true' : 'false') : undefined,
         'aria-label': managing
@@ -916,23 +1312,95 @@ window.__ModuleLoader__.load({
           activate()
         },
       },
-        managing
-          ? h('span', { className: 'dwsf-check', 'data-on': picked ? 'true' : 'false', 'aria-hidden': 'true' },
-              picked ? h(CheckGlyph, null) : null)
-          : h(StatusDot, { state: row.dot }),
-        h('span', { className: 'dwsf-title' }, row.title),
-        meta.length > 0 ? h('span', { className: 'dwsf-meta' }, meta) : null,
-        props.onFavorite
+        stacked ? h('span', { className: 'dwsf-rowLine' }, dotNode, titleNode, timeNode) : dotNode,
+        stacked ? null : titleNode,
+        meta.length > 0 ? h('span', { className: stacked ? 'dwsf-rowSub' : 'dwsf-meta' }, meta) : null,
+        columns
           ? h('button', {
               type: 'button',
-              className: 'dwsf-fav',
-              'data-on': row.favorite ? 'true' : 'false',
-              'aria-pressed': row.favorite ? 'true' : 'false',
-              'aria-label': row.favorite ? t('action.unfavorite') : t('action.favorite'),
-              title: row.favorite ? t('action.unfavorite') : t('action.favorite'),
-              onClick: (event) => { event.stopPropagation(); props.onFavorite(row.id) },
-            }, h(StarGlyph, null))
+              className: 'dwsf-workspace',
+              'data-empty': row.workspaceTitle ? 'false' : 'true',
+              'data-active': props.workspaceFilter === (row.workspaceId || '__ungrouped__') ? 'true' : 'false',
+              title: t('action.filterWorkspace'),
+              onClick: (event) => {
+                event.stopPropagation()
+                props.onFilterWorkspace(row.workspaceId || '__ungrouped__')
+              },
+            }, row.workspaceTitle || t('filter.ungrouped'))
+          : null,
+        columns
+          ? h('span', { className: 'dwsf-time', title: t('time.ago', { t: time || row.title }) }, time)
+          : null,
+        props.onDelete
+          ? h('span', { className: 'dwsf-acts' },
+              row.archived === true
+                ? h(RowAction, {
+                    key: 'unarchive', label: t('action.unarchive'),
+                    onClick: () => props.onUnarchive(row),
+                  })
+                : h(RowAction, {
+                    key: 'archive', label: t('action.archive'),
+                    onClick: () => props.onArchive(row),
+                  }),
+              h(RowAction, {
+                key: 'delete', label: t('action.delete'), hint: t('action.deleteHint'),
+                tone: 'danger',
+                /* Two sessions cannot be deleted from here: one that is still
+                 * working, and the one this window has open. Say which, rather
+                 * than offering a button that refuses. */
+                disabled: row.running === true || row.current === true,
+                blockedHint: row.running === true ? t('action.runningBlocked') : t('action.currentBlocked'),
+                onClick: () => props.onDelete(row),
+              }),
+              h(RowMenu, {
+                key: 'more',
+                label: t('action.more'),
+                items: [
+                  { key: 'digest', label: t('action.digest'), onClick: () => props.onDigest(row) },
+                ].concat(props.onFavorite
+                  ? [{
+                      key: 'favorite',
+                      label: row.favorite ? t('action.unfavorite') : t('action.favorite'),
+                      onClick: () => props.onFavorite(row.id),
+                    }]
+                  : []),
+              })
+            )
           : null
+      )
+    }
+
+    /** Column header: the three data columns sort, each with its own arrow. */
+    function TableHeader(props) {
+      const t = props.t
+      const sortKey = props.sortKey || 'time'
+      const ascending = props.sortDir === 'asc'
+      const column = (key, className, label, hint) => {
+        const active = sortKey === key
+        return h('button', {
+          type: 'button',
+          className: 'dwsf-th ' + className,
+          role: 'columnheader',
+          'data-active': active ? 'true' : 'false',
+          'aria-sort': active ? (ascending ? 'ascending' : 'descending') : 'none',
+          title: hint,
+          onClick: () => props.onToggleSort(key),
+        },
+          label,
+          h('span', {
+            className: 'dwsf-sortMark',
+            'data-dir': active ? (ascending ? 'asc' : 'desc') : 'none',
+            'aria-hidden': 'true',
+          }, active ? (ascending ? '\u2191' : '\u2193') : '\u2195')
+        )
+      }
+      return h('div', { className: 'dwsf-tableHead', role: 'row' },
+        column('title', 'dwsf-thTitle', t('col.session'), t('col.sessionHint')),
+        column('workspace', 'dwsf-thWorkspace', t('col.workspace'), t('col.workspaceHint')),
+        column('time', 'dwsf-thTime', t('col.time'), t('col.timeHint')),
+        props.showActions === false
+          ? null
+          : h('span', { className: 'dwsf-th dwsf-thActs', role: 'columnheader' }, t('col.actions'))
       )
     }
 
@@ -973,6 +1441,10 @@ window.__ModuleLoader__.load({
           row,
           t,
           now,
+          columns: props.columns === true,
+          stacked: props.stacked === true,
+          workspaceFilter: props.workspaceFilter || '',
+          onFilterWorkspace: props.onFilterWorkspace,
           currentId: view.currentId,
           onOpen,
           managing,
@@ -980,6 +1452,10 @@ window.__ModuleLoader__.load({
           picked: Boolean(picked && picked.has(row.id)),
           onToggle,
           onFavorite: props.onFavorite,
+          onDigest: props.onDigest,
+          onArchive: props.onArchive,
+          onUnarchive: props.onUnarchive,
+          onDelete: props.onDelete,
         })))
       )))
     }
@@ -1013,8 +1489,27 @@ window.__ModuleLoader__.load({
       const [digests, setDigests] = useState(null)
       const [sideWidth, setSideWidth] = useState(() => readSideWidth())
       const [sideFull, setSideFull] = useState(false)
+      const [sort, setSort] = useState(() => ({ key: 'time', dir: 'desc' }))
+      const sortDir = sort.dir
+      const sortKey = sort.key
+      const [workspaceFilter, setWorkspaceFilter] = useState('')
+      const [grouping, setGrouping] = useState(false)
+      const [archivedLocal, setArchivedLocal] = useState(() => new Map())
+      const [rowTarget, setRowTarget] = useState(null)
+      const [pendingDelete, setPendingDelete] = useState(null)
+      const [digestDir, setDigestDir] = useState(() => readDigestDir())
+      const recentConfig = useRecentConfig()
       const [, setTick] = useState(0)
       const onFavorite = (sessionId) => { setFavorite(sessionId); setTick((value) => value + 1) }
+      /* Clicking a header sorts by it; clicking the same header reverses. */
+      const toggleSort = (key) => setSort((current) => (
+        current.key === key
+          ? { key, dir: current.dir === 'desc' ? 'asc' : 'desc' }
+          : { key, dir: key === 'time' ? 'desc' : 'asc' }
+      ))
+      const toggleWorkspace = (workspaceId) => {
+        setWorkspaceFilter((current) => (current === workspaceId ? '' : workspaceId))
+      }
 
       useEffect(() => {
         const timer = setInterval(() => setTick((value) => value + 1), 60000)
@@ -1042,7 +1537,7 @@ window.__ModuleLoader__.load({
       }, [])
 
       const now = Date.now()
-      const base = deriveView(props, statusFilter, range, now)
+      const base = deriveView(props, statusFilter, range, now, archivedLocal, recentConfig, workspaceFilter, sortDir, grouping, sortKey)
       const needle = query.trim().toLowerCase()
       const view = needle === '' ? base : narrowView(base, needle)
       const rows = view.groups.reduce((all, group) => all.concat(group.rows), [])
@@ -1064,7 +1559,16 @@ window.__ModuleLoader__.load({
         setConfirming(false)
         setUnderstood(false)
         setPicked(new Set())
+        setRowTarget(null)
         setNotice('')
+      }
+      /* A row action deletes exactly that row; the manage bar deletes the
+       * selection. Both funnel into the same confirmation dialog. */
+      const targetIds = () => (rowTarget ? [rowTarget.id] : [...picked].filter((id) => id !== base.currentId))
+      const targetCount = rowTarget ? 1 : picked.size
+      const targetTitles = () => {
+        if (rowTarget) return { [rowTarget.id]: rowTarget.title }
+        return titles()
       }
       const titles = () => {
         const map = {}
@@ -1075,7 +1579,7 @@ window.__ModuleLoader__.load({
         if (!name) return
         setDigest({ name, loading: true })
         try {
-          const data = await relayGet(`/digest?file=${encodeURIComponent(name)}`)
+          const data = await relayGet(`/digest?file=${encodeURIComponent(name)}&dir=${encodeURIComponent(digestDir)}`)
           setDigest({ name, text: data.text || '', path: data.path || '' })
         } catch (error) {
           setDigest({ name, error: (error && error.message) || String(error) })
@@ -1085,14 +1589,14 @@ window.__ModuleLoader__.load({
       const openDigests = async () => {
         setDigests({ loading: true })
         try {
-          const data = await relayGet('/digests')
-          setDigests({ items: Array.isArray(data.items) ? data.items : [] })
+          const data = await relayGet(`/digests?dir=${encodeURIComponent(digestDir)}`)
+          setDigests({ items: Array.isArray(data.items) ? data.items : [], folder: data.folder || '' })
         } catch (error) {
           setDigests({ error: (error && error.message) || String(error) })
         }
       }
-      const exportNow = async () => {
-        const payload = { ids: [...picked], titles: titles(), note: '' }
+      const exportNow = async (idsList, titleMap) => {
+        const payload = { ids: idsList, titles: titleMap, note: '', dir: digestDir }
         const result = await relayCall('/export', payload)
         if (!result || result.ok === false) throw new Error((result && result.error) || 'export failed')
         return result
@@ -1102,7 +1606,7 @@ window.__ModuleLoader__.load({
         setBusy(true)
         setNotice('')
         try {
-          const result = await exportNow()
+          const result = await exportNow([...picked], titles())
           const skipped = Array.isArray(result.missing) && result.missing.length > 0
             ? t('manage.missing', { n: String(result.missing.length) })
             : ''
@@ -1119,23 +1623,24 @@ window.__ModuleLoader__.load({
         setBusy(true)
         setConfirming(null)
         setUnderstood(false)
+        const targets = targetIds()
         let exported = null
         try {
-          exported = await exportNow()
+          exported = await exportNow(targets, targetTitles())
         } catch (error) {
           /* A digest that matches nothing must not block the cleanup itself. */
           console.error('[workspace-session-filter] digest export failed', error)
         }
         try {
-          const targets = [...picked].filter((id) => id !== base.currentId)
           const result = await relayCall('/trash', { ids: targets })
           if (!result || result.ok === false) {
             throw new Error(result && result.failed && result.failed[0] ? result.failed[0].reason : 'trash failed')
           }
-          for (const id of (result.moved || [])) trashedIds.add(id)
+          for (const id of (result.moved || [])) trashedIds.add(bareSessionId(id))
           setNotice(t('manage.trashed', { n: String((result.moved || []).length) }))
           if (exported) setDigest({ name: exported.name || String(exported.file || '').split('/').pop() })
           setPicked(new Set())
+          setRowTarget(null)
           loadDiskIds().then(() => setTick((value) => value + 1), () => {})
         } catch (error) {
           setNotice(t('manage.failed', { error: (error && error.message) || String(error) }))
@@ -1143,29 +1648,53 @@ window.__ModuleLoader__.load({
           setBusy(false)
         }
       }
+      const runningIds = () => new Set(
+        (base.groups || []).reduce((all, group) => all.concat(group.rows), [])
+          .filter((row) => row.running === true)
+          .map((row) => row.id)
+      )
       const runPurge = async () => {
         if (picked.size === 0 || busy) return
         setBusy(true)
         setConfirming(null)
         setUnderstood(false)
+        /* Deleting for good is archived-only; anything else goes to the trash,
+         * which can be undone. */
+        const wanted = targetIds()
+        if (wanted.some((id) => !base.archivedIds.has(id))) {
+          setNotice(t('manage.purgeGuard'))
+          setBusy(false)
+          return
+        }
+        /* A running session is off limits: its directory is being written to. */
+        const live = runningIds()
+        const targets = wanted.filter((id) => !live.has(id))
+        const skipped = wanted.length - targets.length
+        if (targets.length === 0) {
+          setNotice(t('manage.purgeRunning'))
+          setBusy(false)
+          return
+        }
         let exported = null
         try {
-          exported = await exportNow()
+          exported = await exportNow(targets, targetTitles())
         } catch (error) {
           /* The digest is a courtesy: a failed export must not block the delete. */
           console.error('[workspace-session-filter] digest export failed', error)
         }
         try {
-          const targets = [...picked].filter((id) => id !== base.currentId)
           const result = await relayCall('/purge', { ids: targets })
           if (!result || result.ok === false) {
             throw new Error((result && result.error) || 'purge failed')
           }
           const purged = Array.isArray(result.purged) ? result.purged : targets
-          for (const id of purged) trashedIds.add(id)
-          setNotice(t('manage.purged', { n: String(purged.length) }))
+          for (const id of purged) trashedIds.add(bareSessionId(id))
+          setNotice(skipped > 0
+            ? t('manage.purgedSkipped', { n: String(purged.length), s: String(skipped) })
+            : t('manage.purged', { n: String(purged.length) }))
           if (exported) setDigest({ name: exported.name || String(exported.file || '').split('/').pop() })
           setPicked(new Set())
+          setRowTarget(null)
           loadDiskIds().then(() => setTick((value) => value + 1), () => {})
         } catch (error) {
           setNotice(t('manage.failed', { error: (error && error.message) || String(error) }))
@@ -1173,7 +1702,85 @@ window.__ModuleLoader__.load({
           setBusy(false)
         }
       }
-      const filtered = statusFilter !== 'all' || range !== null
+      const shiftArchive = async (idsList, wantArchived) => {
+        if (idsList.length === 0 || busy) return
+        setBusy(true)
+        setNotice('')
+        try {
+          const result = await relayCall(wantArchived ? '/archive' : '/unarchive', { ids: idsList })
+          if (!result || result.ok === false) {
+            const first = result && Array.isArray(result.failed) && result.failed[0]
+            throw new Error((first && first.reason) || (result && result.error) || 'archive failed')
+          }
+          const done = (wantArchived ? result.archived : result.restored) || idsList
+          setArchivedLocal((current) => {
+            const next = new Map(current)
+            for (const id of done) next.set(id, wantArchived)
+            return next
+          })
+          setNotice(t(wantArchived ? 'manage.archived' : 'manage.unarchived', { n: String(done.length) }))
+          setPicked(new Set())
+          setRowTarget(null)
+          setTick((value) => value + 1)
+        } catch (error) {
+          setNotice(t('manage.failed', { error: (error && error.message) || String(error) }))
+        } finally {
+          setBusy(false)
+        }
+      }
+      const digestOne = async (row) => {
+        if (busy) return
+        setBusy(true)
+        setNotice('')
+        try {
+          const result = await exportNow([row.id], { [row.id]: row.title })
+          setNotice(t('manage.exported', { n: '1', path: result.file || '' }))
+          setDigest({ name: result.name || String(result.file || '').split('/').pop() })
+        } catch (error) {
+          setNotice(t('manage.failed', { error: (error && error.message) || String(error) }))
+        } finally {
+          setBusy(false)
+        }
+      }
+      /* A row delete removes the directory itself: no trash copy, no digest.
+       * The row button only opens the dialog; the dialog does the deleting. */
+      const onRowDelete = (row) => {
+        if (busy || row.running === true) return
+        setNotice('')
+        setPendingDelete(row)
+      }
+      const applyRowDelete = async () => {
+        const row = pendingDelete
+        setPendingDelete(null)
+        if (!row || busy) return
+        if (row.id === base.currentId) {
+          setNotice(t('manage.locked'))
+          return
+        }
+        setBusy(true)
+        setNotice('')
+        try {
+          const result = await relayCall('/purge', { ids: [row.id] })
+          if (!result || result.ok !== true) {
+            const first = result && Array.isArray(result.failed) && result.failed[0]
+            throw new Error((first && first.reason) || (result && result.error) || 'delete failed')
+          }
+          const purged = Array.isArray(result.purged) && result.purged.length > 0 ? result.purged : [row.id]
+          for (const id of purged) trashedIds.add(bareSessionId(id))
+          setNotice(t('manage.purged', { n: String(purged.length) }))
+          loadDiskIds().then(() => setTick((value) => value + 1), () => {})
+        } catch (error) {
+          const reason = (error && error.message) || String(error)
+          console.warn('[workspace-session-filter] delete failed for', row.id, reason)
+          setNotice(t('manage.failed', { error: reason }))
+        } finally {
+          setBusy(false)
+        }
+      }
+      /* Deleting for good is archived-only: the trash route stays open for
+       * everything else, because it can be undone. */
+      const purgeBlocked = picked.size > 0 && [...picked].some((id) => !base.archivedIds.has(id))
+      const filtered = statusFilter !== 'all' || range !== null || workspaceFilter !== ''
 
       const toolbar = managing
         ? h('div', { className: 'dwsf-manageBar' },
@@ -1193,6 +1800,14 @@ window.__ModuleLoader__.load({
             h('span', { className: 'dwsf-spacer' }),
             h('button', {
               type: 'button', className: 'dwsf-btn dwsf-btnGhost', disabled: picked.size === 0 || busy,
+              onClick: () => shiftArchive([...picked].filter((id) => id !== base.currentId), true),
+            }, t('manage.archive')),
+            h('button', {
+              type: 'button', className: 'dwsf-btn dwsf-btnGhost', disabled: picked.size === 0 || busy,
+              onClick: () => shiftArchive([...picked].filter((id) => id !== base.currentId), false),
+            }, t('manage.unarchive')),
+            h('button', {
+              type: 'button', className: 'dwsf-btn dwsf-btnGhost', disabled: picked.size === 0 || busy,
               onClick: runExport,
             }, t('manage.export')),
             h('button', {
@@ -1200,8 +1815,12 @@ window.__ModuleLoader__.load({
               onClick: () => setConfirming('trash'),
             }, t('manage.trash')),
             h('button', {
-              type: 'button', className: 'dwsf-btn dwsf-btnDanger', disabled: picked.size === 0 || busy,
-              onClick: () => setConfirming('purge'),
+              type: 'button', className: 'dwsf-btn dwsf-btnDanger',
+              disabled: picked.size === 0 || busy || purgeBlocked,
+              title: purgeBlocked ? t('manage.purgeGuard') : undefined,
+              /* A disabled button fires no click in a browser, but the guard
+               * lives here as well so the rule cannot be bypassed. */
+              onClick: () => { if (picked.size > 0 && !busy && !purgeBlocked) setConfirming('purge') },
             }, t('manage.purge'))
           )
         : null
@@ -1216,8 +1835,8 @@ window.__ModuleLoader__.load({
               h('div', { className: 'dwsf-modalTitle' }, purgeMode ? t('manage.purgeTitle') : t('manage.confirmTitle')),
               h('div', { className: 'dwsf-modalBody' },
                 purgeMode
-                  ? t('manage.purgeBody', { n: String(picked.size) })
-                  : t('manage.confirmBody', { n: String(picked.size) })),
+                  ? t('manage.purgeBody', { n: String(targetCount) })
+                  : t('manage.confirmBody', { n: String(targetCount) })),
               h('label', { className: 'dwsf-confirmAsk' },
                 h('input', {
                   type: 'checkbox',
@@ -1229,13 +1848,38 @@ window.__ModuleLoader__.load({
               h('div', { className: 'dwsf-modalActions' },
                 h('button', {
                   type: 'button', className: 'dwsf-btn dwsf-btnGhost',
-                  onClick: () => { setConfirming(null); setUnderstood(false) },
+                  onClick: () => { setConfirming(null); setUnderstood(false); setRowTarget(null) },
                 }, t('manage.confirmCancel')),
                 h('button', {
                   type: 'button', className: 'dwsf-btn dwsf-btnDanger',
-                  disabled: !understood,
+                  disabled: !understood || targetCount === 0,
                   onClick: purgeMode ? runPurge : runTrash,
                 }, purgeMode ? t('manage.purgeOk') : t('manage.confirmOk'))
+              )
+            )
+          )
+        : null
+
+      const rowDialog = pendingDelete
+        ? h('div', {
+            className: 'dwsf-modalBackdrop', role: 'presentation',
+            onClick: () => setPendingDelete(null),
+          },
+            h('div', {
+              className: 'dwsf-modal', role: 'dialog', 'aria-modal': 'true',
+              'aria-label': t('action.deleteTitle'), onClick: (event) => event.stopPropagation(),
+            },
+              h('div', { className: 'dwsf-modalTitle' }, t('action.deleteTitle')),
+              h('div', { className: 'dwsf-modalBody' }, pendingDelete.title),
+              h('div', { className: 'dwsf-modalBody' }, t('action.deleteBody')),
+              h('div', { className: 'dwsf-modalActions' },
+                h('button', {
+                  type: 'button', className: 'dwsf-btn dwsf-btnGhost', autoFocus: true,
+                  onClick: () => setPendingDelete(null),
+                }, t('manage.confirmCancel')),
+                h('button', {
+                  type: 'button', className: 'dwsf-btn dwsf-btnDanger', onClick: applyRowDelete,
+                }, t('action.deleteConfirm'))
               )
             )
           )
@@ -1247,64 +1891,90 @@ window.__ModuleLoader__.load({
             h('header', { className: 'dwsf-heading' },
               h('h1', { tabIndex: -1 }, t('panel.title')),
               h('span', { className: 'dwsf-headingMeta' },
-                t('panel.summary', { n: view.total, w: view.groups.length })),
+                t('panel.summary', { n: view.total, w: base.workspaceTotal })),
               h('span', { className: 'dwsf-headingHint' }, t('manage.hint'))
             ),
             toolbar,
             h('div', { className: 'dwsf-filters', role: 'group', 'aria-label': t('filter.aria') },
-              h('button', {
-                type: 'button',
-                className: 'dwsf-selectBtn',
-                'data-active': managing ? 'true' : 'false',
-                'aria-pressed': managing ? 'true' : 'false',
-                onClick: () => (managing ? leaveManaging() : setManaging(true)),
-              },
-                h(TrashGlyph, { size: 14 }),
-                h('span', null, managing ? t('manage.close') : t('manage.open'))
+              h('div', { className: 'dwsf-fgroup', 'data-group': 'status', role: 'group', 'aria-label': t('filter.groupStatus') },
+                h(FilterTab, {
+                  label: t('filter.all'), count: base.counts.all, active: statusFilter === 'all',
+                  title: t('filter.hint.all'),
+                  onClick: () => setStatusFilter('all'),
+                }),
+                h(FilterTab, {
+                  label: t('filter.favorite'), count: base.counts.favorite, active: statusFilter === 'favorite',
+                  title: t('filter.hint.favorite'),
+                  onClick: () => setStatusFilter(statusFilter === 'favorite' ? 'all' : 'favorite'),
+                }),
+                h(FilterTab, {
+                  label: t('show.archived'), count: base.counts.archived, active: statusFilter === 'archived',
+                  title: t('filter.hint.archived'),
+                  onClick: () => setStatusFilter(statusFilter === 'archived' ? 'all' : 'archived'),
+                })
               ),
-              h('button', {
-                type: 'button',
-                className: 'dwsf-selectBtn',
-                'data-active': digests ? 'true' : 'false',
-                'aria-pressed': digests ? 'true' : 'false',
-                onClick: () => (digests ? closeDigests() : openDigests()),
-              },
-                h(DocGlyph, { size: 14 }),
-                h('span', null, t('manage.digests'))
+              h('div', { className: 'dwsf-fgroup', 'data-group': 'scope', role: 'group', 'aria-label': t('filter.groupScope') },
+                h('button', {
+                  type: 'button',
+                  className: 'dwsf-selectBtn',
+                  'data-active': grouping ? 'true' : 'false',
+                  'aria-pressed': grouping ? 'true' : 'false',
+                  title: t('filter.groupingHint'),
+                  onClick: () => setGrouping((value) => !value),
+                },
+                  h('span', null, t('filter.grouping'))
+                ),
+                h('select', {
+                  className: 'dwsf-select',
+                  'aria-label': t('filter.workspace'),
+                  title: t('filter.workspaceHint'),
+                  value: workspaceFilter,
+                  onChange: (event) => { setWorkspaceFilter(event.target.value); setPicked(new Set()) },
+                },
+                  h('option', { value: '' }, t('filter.allWorkspaces')),
+                  base.workspaceOptions.map((option) => h('option', { key: option.value, value: option.value }, option.label)),
+                  h('option', { value: '__ungrouped__' }, t('filter.ungrouped'))
+                ),
+                h(RangeMenu, {
+                  t,
+                  value: range,
+                  onChange: setRange,
+                })
               ),
-              h(FilterTab, {
-                label: t('filter.all'), count: base.counts.all, active: statusFilter === 'all',
-                onClick: () => setStatusFilter('all'),
-              }),
-              h(FilterTab, {
-                label: t('filter.running'), count: base.counts.running, active: statusFilter === 'running',
-                onClick: () => setStatusFilter(statusFilter === 'running' ? 'all' : 'running'),
-              }),
-              h(FilterTab, {
-                label: t('filter.awaiting'), count: base.counts.awaiting, active: statusFilter === 'awaiting',
-                onClick: () => setStatusFilter(statusFilter === 'awaiting' ? 'all' : 'awaiting'),
-              }),
-              h(FilterTab, {
-                label: t('filter.unread'), count: base.counts.unread, active: statusFilter === 'unread',
-                onClick: () => setStatusFilter(statusFilter === 'unread' ? 'all' : 'unread'),
-              }),
-              h(FilterTab, {
-                label: t('filter.today'), count: base.counts.today, active: statusFilter === 'today',
-                onClick: () => setStatusFilter(statusFilter === 'today' ? 'all' : 'today'),
-              }),
-              h(FilterTab, {
-                label: t('filter.favorite'), count: base.counts.favorite, active: statusFilter === 'favorite',
-                onClick: () => setStatusFilter(statusFilter === 'favorite' ? 'all' : 'favorite'),
-              }),
+              h('div', { className: 'dwsf-fgroup', 'data-group': 'batch', role: 'group', 'aria-label': t('filter.groupBatch') },
+                h('button', {
+                  type: 'button',
+                  className: 'dwsf-selectBtn',
+                  'data-active': managing ? 'true' : 'false',
+                  'aria-pressed': managing ? 'true' : 'false',
+                  onClick: () => (managing ? leaveManaging() : setManaging(true)),
+                },
+                  h(TrashGlyph, { size: 14 }),
+                  h('span', null, managing ? t('manage.close') : t('manage.open'))
+                ),
+                h('button', {
+                  type: 'button',
+                  className: 'dwsf-selectBtn',
+                  'data-active': digests ? 'true' : 'false',
+                  'aria-pressed': digests ? 'true' : 'false',
+                  onClick: () => (digests ? closeDigests() : openDigests()),
+                },
+                  h(DocGlyph, { size: 14 }),
+                  h('span', null, t('manage.digests'))
+                )
+              ),
+              h('span', { className: 'dwsf-spacer' }),
               filtered
                 ? h('button', {
                     type: 'button',
                     className: 'dwsf-reset',
-                    onClick: () => { setStatusFilter('all'); setRange(null) },
+                    onClick: () => {
+                      setStatusFilter('all')
+                      setRange(null)
+                      setWorkspaceFilter('')
+                    },
                   }, t('filter.reset'))
-                : null,
-              h('span', { className: 'dwsf-spacer' }),
-              h(RangeMenu, { t, value: range, onChange: setRange })
+                : null
             ),
             notice !== ''
               ? h('div', { className: 'dwsf-notice', role: 'status' },
@@ -1322,8 +1992,29 @@ window.__ModuleLoader__.load({
               ? h('div', { className: 'dwsf-empty' }, h('div', null, t('empty.loading')))
               : view.total === 0 && needle !== ''
                 ? h('div', { className: 'dwsf-empty' }, h('div', null, t('manage.empty')))
-                : h(Groups, { view, t, now, onOpen, managing, picked, onToggle: toggle, onFavorite }),
-            dialog
+                : [
+                    h(TableHeader, {
+                      key: 'head',
+                      t,
+                      sortKey,
+                      sortDir,
+                      onToggleSort: toggleSort,
+                      showActions: true,
+                    }),
+                    h(Groups, {
+                      key: 'rows',
+                      columns: true,
+                      view, t, now, onOpen, managing, picked, onToggle: toggle, onFavorite,
+                      workspaceFilter,
+                      onFilterWorkspace: toggleWorkspace,
+                      onDigest: digestOne,
+                      onArchive: (row) => shiftArchive([row.id], true),
+                      onUnarchive: (row) => shiftArchive([row.id], false),
+                      onDelete: onRowDelete,
+                    }),
+                  ],
+            dialog,
+            rowDialog
           )
         ),
         digests && sideFull !== true
@@ -1347,6 +2038,7 @@ window.__ModuleLoader__.load({
               onOpen: openDigest,
               onClear: () => { setSideFull(false); setDigest(null) },
               onRefresh: openDigests,
+              folder: digestDir,
               onClose: () => { setSideFull(false); closeDigests() },
             })
           : null
@@ -1516,6 +2208,9 @@ window.__ModuleLoader__.load({
           )
         : h('div', { className: 'dwsf-sideBody' },
             h('div', { className: 'dwsf-sideHint' }, t('manage.digestsHint')),
+            state.folder
+              ? h('div', { className: 'dwsf-sideFolder', title: state.folder }, t('manage.digestsDir', { path: state.folder }))
+              : null,
             list
           )
       const wide = typeof props.width === 'number' && props.width > 0
@@ -1643,6 +2338,7 @@ window.__ModuleLoader__.load({
         try {
           const response = await fetch(`http://127.0.0.1:${port}${path}`, { cache: 'no-store' })
           if (!response || !response.ok) {
+            attempts.push(`${port}:${response ? response.status : 'unreachable'}`)
             lastError = new Error(`relay ${response ? response.status : 'unreachable'}`)
             continue
           }
@@ -1681,6 +2377,7 @@ window.__ModuleLoader__.load({
       if (typeof fetch !== 'function') throw new Error('fetch unavailable')
       const ports = statusPort === null ? STATUS_PORTS : [statusPort, ...STATUS_PORTS.filter((port) => port !== statusPort)]
       let lastError = null
+      const attempts = []
       for (const port of ports) {
         try {
           const response = await fetch(`http://127.0.0.1:${port}${path}`, {
@@ -1699,9 +2396,11 @@ window.__ModuleLoader__.load({
             return data
           }
         } catch (error) {
+          attempts.push(`${port}:${(error && error.message) || 'failed'}`)
           lastError = error
         }
       }
+      console.warn('[workspace-session-filter] POST ' + path + ' failed:', attempts.join(' '))
       throw lastError || new Error('relay unavailable')
     }
 
@@ -2080,6 +2779,8 @@ window.__ModuleLoader__.load({
       const [open, setOpen] = useState(false)
       const [anchor, setAnchor] = useState(undefined)
       const rootRef = useRef(null)
+      const recentConfig = useRecentConfig()
+      const recentHint = t('recent.hint.' + recentConfig.key)
       const [, setTick] = useState(0)
 
       useEffect(() => {
@@ -2191,18 +2892,21 @@ window.__ModuleLoader__.load({
       }
 
       const now = Date.now()
-      const view = deriveView(props, mode, null, now)
+      /* The popover reads like a small list, not a table: one heading per
+       * workspace, two lines per session. */
+      const view = deriveView(props, mode, null, now, undefined, recentConfig, '', undefined, true)
       const onOpen = (sessionId) => {
         markSeen(sessionId, Date.now())
         setOpen(false)
         props.onOpen(sessionId)
       }
 
-      const chip = (key, label, count) => h('button', {
+      const chip = (key, label, count, hint) => h('button', {
         key,
         type: 'button',
         className: 'dwsf-footChip',
         'data-filter': key,
+        title: hint,
         /* Highlight only while its popover is open: a chip that stays tinted
          * reads as "this filter is applied" even when nothing is filtered. */
         'data-active': open && mode === key ? 'true' : 'false',
@@ -2215,10 +2919,10 @@ window.__ModuleLoader__.load({
       )
 
       const filters = h('div', { className: 'dwsf-footChips', role: 'group', 'aria-label': t('filter.aria') },
-        chip('running', t('filter.running'), view.counts.running),
-        chip('awaiting', t('filter.awaitingShort'), view.counts.awaiting),
-        chip('unread', t('filter.unread'), view.counts.unread),
-        chip('today', t('filter.today'), view.counts.today)
+        chip('running', t('filter.running'), view.counts.running, t('filter.hint.running')),
+        chip('awaiting', t('filter.awaitingShort'), view.counts.awaiting, t('filter.hint.awaiting')),
+        chip('unread', t('filter.unread'), view.counts.unread, t('filter.hint.unread')),
+        chip('recent', t('recent.' + recentConfig.key), view.counts.recent, recentHint)
       )
 
       const popover = open && anchor !== undefined
@@ -2231,28 +2935,33 @@ window.__ModuleLoader__.load({
             h('header', { className: 'dwsf-popHead' },
               h('span', { className: 'dwsf-popTitle' }, t('panel.label')),
               h('span', { className: 'dwsf-popCount' },
-                t('panel.summary', { n: view.total, w: view.groups.length }))
+                t('panel.summary', { n: view.total, w: view.workspaceTotal }))
             ),
             wide ? null : h('div', { className: 'dwsf-popFilters' }, filters),
             h('div', { className: 'dwsf-popBody' },
               view.loading
                 ? h('div', { className: 'dwsf-empty' }, h('div', null, t('empty.loading')))
-                : h(Groups, { view, t, now, onOpen })
+                : h(Groups, { view, t, now, onOpen, stacked: true })
             ),
             h('div', { className: 'dwsf-popFoot' },
-              h('span', { className: 'dwsf-popFootLabel' }, t('settings.nav')),
-              h('div', { className: 'dwsf-popFootActions' },
-                h('button', {
-                  type: 'button',
-                  className: 'dwsf-link',
-                  title: t('settings.openLink'),
-                  onClick: () => {
-                    setOpen(false)
-                    if (typeof props.onOpenPanel === 'function') props.onOpenPanel()
-                  },
-                }, t('settings.openLink')),
-                h(NavSwitch, { t })
-              )
+              h('button', {
+                type: 'button',
+                className: 'dwsf-link',
+                title: t('settings.openSettingsHint'),
+                onClick: () => {
+                  setOpen(false)
+                  if (typeof props.onOpenSettings === 'function') props.onOpenSettings()
+                },
+              }, t('settings.openSettings')),
+              h('button', {
+                type: 'button',
+                className: 'dwsf-link',
+                title: t('settings.openLink'),
+                onClick: () => {
+                  setOpen(false)
+                  if (typeof props.onOpenPanel === 'function') props.onOpenPanel()
+                },
+              }, t('settings.openLink'))
             )
           )
         : null
@@ -2280,52 +2989,70 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * The plugin's own page inside Settings → Plugins. One switch owns the
-     * optional left-nav entry; the sidebar-foot filter bar is unaffected.
+     * The plugin's settings, shown only on its page in the plugin manager's
+     * detail view.
      */
-    function NavSwitch(props) {
-      const [on, setOn] = useState(navVisible)
-
-      useEffect(() => subscribeNav((value) => setOn(value)), [])
-
-      return h('div', { className: 'dwsf-switchWrap' },
-        h('span', {
-          className: 'dwsf-switchState',
-          'data-on': on ? 'true' : 'false',
-          'aria-hidden': 'true',
-        }, props.t(on ? 'settings.on' : 'settings.off')),
-        h('button', {
-          type: 'button',
-          role: 'switch',
-          className: 'dwsf-switch',
-          'aria-checked': on ? 'true' : 'false',
-          'aria-label': props.t('settings.nav'),
-          'data-on': on ? 'true' : 'false',
-          onClick: () => setNavVisible(!on),
-        },
-          h('span', { className: 'dwsf-switchTrack', 'data-on': on ? 'true' : 'false', 'aria-hidden': 'true' },
-            h('span', { className: 'dwsf-switchThumb' })
-          )
-        )
-      )
-    }
 
     function SettingsPage(props) {
       const t = props.t
+      const [dir, setDir] = useState(() => readDigestDir())
+      const [saved, setSaved] = useState(false)
+      const [recent, setRecent] = useState(() => readRecentConfig())
+      const [recentSaved, setRecentSaved] = useState(false)
+      const commitRecent = (payload) => {
+        setRecent(saveRecentConfig(payload))
+        setRecentSaved(true)
+      }
+      const commit = (value) => {
+        saveDigestDir(value)
+        setDir(value)
+        setSaved(true)
+        if (typeof props.onDigestDirChange === 'function') props.onDigestDirChange(value)
+      }
 
       return h('div', { className: 'dwsf-settings' },
         h('div', { className: 'dwsf-settingRow' },
           h('div', { className: 'dwsf-settingCopy' },
-            h('span', { className: 'dwsf-settingLabel' }, t('settings.nav')),
-            h('span', { className: 'dwsf-settingHint' }, t('settings.navHint'))
+            h('span', { className: 'dwsf-settingLabel' }, t('settings.digestDir')),
+            h('span', { className: 'dwsf-settingHint' }, t('settings.digestDirHint'))
           ),
           h('div', { className: 'dwsf-settingActions' },
-            h(NavSwitch, { t }),
+            h('input', {
+              type: 'text',
+              className: 'dwsf-input',
+              value: dir,
+              placeholder: t('settings.digestDirPlaceholder'),
+              'aria-label': t('settings.digestDir'),
+              spellCheck: false,
+              onChange: (event) => { setDir(event.target.value); setSaved(false) },
+              onKeyDown: (event) => { if (event.key === 'Enter') commit(event.currentTarget.value) },
+            }),
             h('button', {
-              type: 'button',
-              className: 'dwsf-link',
-              onClick: () => { if (typeof props.onOpenPanel === 'function') props.onOpenPanel() },
-            }, t('settings.openLink'))
+              type: 'button', className: 'dwsf-btn', onClick: () => commit(dir),
+            }, t('settings.digestDirSave')),
+            h('button', {
+              type: 'button', className: 'dwsf-btn dwsf-btnGhost',
+              onClick: () => commit(''),
+            }, t('settings.digestDirReset')),
+            saved ? h('span', { className: 'dwsf-settingSaved' }, t('settings.digestDirSaved')) : null
+          )
+        ),
+        h('div', { className: 'dwsf-settingRow' },
+          h('div', { className: 'dwsf-settingCopy' },
+            h('span', { className: 'dwsf-settingLabel' }, t('settings.recent')),
+            h('span', { className: 'dwsf-settingHint' }, t('settings.recentHint'))
+          ),
+          h('div', { className: 'dwsf-settingActions' },
+            h('select', {
+              className: 'dwsf-input dwsf-select',
+              value: recent.key,
+              'aria-label': t('settings.recent'),
+              title: t('settings.recentHint'),
+              onChange: (event) => commitRecent({ key: event.target.value }),
+            },
+              RECENT_OPTIONS.map((option) => h('option', { key: option.key, value: option.key }, t('recent.' + option.key)))
+            ),
+            recentSaved ? h('span', { className: 'dwsf-settingSaved' }, t('settings.recentSaved')) : null
           )
         ),
         h('div', { className: 'dwsf-settingRow' },
@@ -2339,6 +3066,20 @@ window.__ModuleLoader__.load({
             onClick: () => { if (typeof props.onOpenPanel === 'function') props.onOpenPanel() },
           }, t('settings.openPanel'))
         )
+      )
+    }
+
+    /**
+     * Settings only on this plugin's own page in the plugin manager. The slot
+     * is global, so every other subject gets nothing back.
+     */
+    function SettingsDetailSection(props) {
+      const subject = props.subject
+      const pkg = subject && (subject.kind === 'bundle' || subject.kind === 'row') ? subject.pkg : null
+      if (!pkg || pkg.name !== PACKAGE_NAME) return null
+      return h('section', { className: 'dwsf-detailSection', 'data-dwsf-settings': 'true' },
+        h('h4', { className: 'dwsf-detailTitle' }, props.t('settings.detailTitle')),
+        h(SettingsPage, { t: props.t, onOpenPanel: props.onOpenPanel })
       )
     }
 
@@ -2381,6 +3122,10 @@ window.__ModuleLoader__.load({
 .dwsf-page{width:100%;min-width:0;height:100%;min-height:0;display:flex;overflow:hidden;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base);font-size:14px;line-height:1.6}
 .dwsf-scroll{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;--dsh-scrollbar-width:9px;--dsh-scrollbar-thumb-border:2px}
 .dwsf-content{max-width:960px;margin:0 auto;padding:0 clamp(24px,4vw,48px) 48px}
+/* The panel title, its session/workspace count and the manage hint are one
+ * centered block; the hint no longer tries to float right, which it could not
+ * do outside a flex container anyway. */
+.dwsf-heading{display:flex;flex-direction:column;align-items:center;gap:2px;margin:0 0 16px;text-align:center}
 [data-platform=darwin] .dwsf-heading{padding-top:calc(28px + var(--dsh-frame-top-clearance,0px))}
 .dwsf-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 14px}
 .dwsf-selectBtn{display:inline-flex;flex:none;align-items:center;gap:5px;height:28px;padding:0 10px;border:.5px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:20px;cursor:pointer}
@@ -2388,7 +3133,7 @@ window.__ModuleLoader__.load({
 .dwsf-selectBtn[data-active="true"]{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-inverted)}
 .dwsf-selectBtn[data-active="true"]:hover{background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-inverted)}
 .dwsf-selectBtn:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
-.dwsf-headingHint{margin-left:auto;color:var(--dsw-alias-label-caption);font-size:12px;line-height:18px}
+.dwsf-headingHint{color:var(--dsw-alias-label-caption);font-size:12px;line-height:18px}
 .dwsf-filter{height:28px;display:inline-flex;align-items:center;gap:5px;flex:none;padding:0 10px;border:0;border-radius:14px;background:0 0;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:14px;line-height:22px;white-space:nowrap;cursor:pointer}
 .dwsf-filter:hover{background:var(--dsw-alias-interactive-bg-hover)}
 .dwsf-filter[data-active="true"]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
@@ -2398,10 +3143,14 @@ window.__ModuleLoader__.load({
 .dwsf-caret{display:inline-flex;color:currentColor;opacity:.8;transition:transform .16s ease}
 .dwsf-caret[data-open="true"]{transform:rotate(180deg)}
 .dwsf-spacer{flex:1 1 auto}
-.dwsf-fav{flex:none;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;margin-left:2px;border:0;border-radius:var(--dsw-radius-sm);background:0 0;color:var(--dsw-alias-label-caption);opacity:0;cursor:pointer;transition:opacity .12s ease,color .12s ease}
-.dwsf-fav:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}
-.dwsf-fav[data-on="true"]{opacity:1;color:var(--dsw-alias-state-warn-primary)}
-.dwsf-row:hover .dwsf-fav,.dwsf-row:focus-within .dwsf-fav{opacity:1}
+.dwsf-acts{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:2px;width:196px;margin-left:10px;padding-left:10px;border-left:1px solid var(--dsw-alias-border-l2)}
+.dwsf-act{height:22px;padding:0 7px;display:inline-flex;align-items:center;border:0;border-radius:var(--dsw-radius-sm);background:0 0;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;line-height:22px;white-space:nowrap;cursor:pointer}
+.dwsf-actWrap{display:inline-flex;flex:none}
+.dwsf-act:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.dwsf-act[data-tone="danger"]:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-state-error-primary)}
+.dwsf-act:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}
+.dwsf-act:disabled{opacity:.4;cursor:not-allowed}
+.dwsf-act:disabled:hover{background:0 0;color:var(--dsw-alias-label-tertiary)}
 .dwsf-reset{height:28px;flex:none;padding:0 10px;border:0;border-radius:14px;background:0 0;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:13px;line-height:20px;cursor:pointer}
 .dwsf-reset:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .dwsf-reset:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
@@ -2413,6 +3162,38 @@ window.__ModuleLoader__.load({
 .dwsf-menuItemLabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dwsf-menuSep{height:.5px;margin:3px 2px;background:var(--dsw-alias-border-l2)}
 .dwsf-check{display:inline-flex;flex:none;width:14px;height:14px;align-items:center;justify-content:center;color:var(--dsw-alias-state-business-primary)}
+.dwsf-fgroup{display:contents}
+.dwsf-select{flex:none;height:28px;max-width:180px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:20px;cursor:pointer}
+.dwsf-select:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
+.dwsf-tableHead{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;margin:0 0 2px;border-bottom:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:16px}
+.dwsf-th{flex:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.dwsf-thTitle{flex:1;padding-left:20px;justify-content:flex-start}
+.dwsf-thWorkspace{width:124px;justify-content:flex-start}
+.dwsf-thTime{width:64px;justify-content:flex-end}
+.dwsf-tableHead .dwsf-th{display:inline-flex;align-items:center;gap:3px;padding:0;border:0;border-radius:4px;background:0 0;color:inherit;font:inherit;font-size:12px;font-weight:500;cursor:pointer}
+.dwsf-thTitle{padding-left:20px}
+.dwsf-th[data-active="true"]{color:var(--dsw-alias-label-primary)}
+.dwsf-tableHead .dwsf-th:hover{color:var(--dsw-alias-label-primary)}
+.dwsf-tableHead .dwsf-th:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
+.dwsf-sortMark[data-dir="none"]{opacity:.45}
+.dwsf-thActs{width:196px;margin-left:10px;padding-left:10px;text-align:right}
+.dwsf-sortMark{font-size:10px;line-height:1;color:var(--dsw-alias-label-tertiary)}
+.dwsf-dotSlot{flex:none;display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px}
+.dwsf-row[data-stacked="true"]{flex-wrap:wrap;align-items:flex-start;height:auto;min-height:34px;padding:5px 10px 6px;row-gap:1px}
+.dwsf-row[data-stacked="true"] .dwsf-rowLine{display:flex;align-items:center;gap:8px;width:100%;min-width:0}
+.dwsf-row[data-stacked="true"] .dwsf-rowLine .dwsf-title{flex:1;min-width:0}
+.dwsf-row[data-stacked="true"] .dwsf-rowLine .dwsf-time{flex:none;font-size:11px;line-height:16px;color:var(--dsw-alias-label-caption)}
+.dwsf-row[data-stacked="true"] .dwsf-rowSub{display:flex;align-items:center;gap:6px;width:100%;padding-left:16px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-caption)}
+.dwsf-workspace{flex:none;width:124px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0;border:0;border-radius:4px;background:0 0;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;line-height:16px;text-align:left;cursor:pointer}
+.dwsf-workspace:hover{color:var(--dsw-alias-label-primary);text-decoration:underline;text-underline-offset:2px}
+.dwsf-workspace[data-active="true"]{color:var(--dsw-alias-state-business-primary)}
+.dwsf-workspace:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
+.dwsf-workspace[data-empty="true"]{font-style:italic;opacity:.7}
+.dwsf-rowMenuWrap{flex:none;display:inline-flex}
+.dwsf-caret{margin-left:2px;font-size:9px;line-height:1;opacity:.7}
+.dwsf-rowMenu{position:fixed;z-index:70;min-width:132px;padding:4px;border-radius:8px;border:.5px solid var(--dsw-alias-border-l1);background:var(--dsw-specific-menu);box-shadow:var(--dsw-elevation-prominent)}
+.dwsf-rowMenuItem{display:block;width:100%;padding:6px 8px;border:0;border-radius:4px;background:0 0;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:16px;text-align:left;white-space:nowrap;cursor:pointer}
+.dwsf-rowMenuItem:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .dwsf-groups{display:flex;flex-direction:column;gap:2px}
 .dwsf-groupHead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 10px 6px}
 .dwsf-groupTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:16px;font-weight:500}
@@ -2438,11 +3219,12 @@ window.__ModuleLoader__.load({
 .dwsf-row[data-blank="true"] .dwsf-title{color:var(--dsw-alias-label-tertiary)}
 .dwsf-meta{flex:none;display:flex;align-items:center;gap:10px}
 .dwsf-tag{flex:none;padding:0 4px;height:14px;line-height:12px;border-radius:3px;font-size:9px;border:.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-tertiary)}
+.dwsf-tag[data-archived="true"]{color:var(--dsw-alias-label-secondary);border-color:var(--dsw-alias-label-caption)}
 .dwsf-state{white-space:nowrap;font-size:12px;line-height:16px}
 .dwsf-state[data-state="ongoing"]{color:var(--dsw-alias-state-success-primary)}
 .dwsf-state[data-state="warning"]{color:var(--dsw-alias-state-warn-primary)}
 .dwsf-state[data-state="done"]{color:var(--dsw-alias-label-tertiary)}
-.dwsf-time{min-width:48px;text-align:right;color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:16px;font-variant-numeric:tabular-nums}
+.dwsf-time{flex:none;width:64px;text-align:right;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dwsf-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:48px 20px;color:var(--dsw-alias-label-tertiary);font-size:14px;line-height:1.6;text-align:center}
 .dwsf-emptyTitle{color:var(--dsw-alias-label-tertiary);font-size:14px;font-weight:400;line-height:1.6}
 .dwsf-emptyHint{color:var(--dsw-alias-label-caption);font-size:13px;line-height:20px}
@@ -2492,28 +3274,24 @@ window.__ModuleLoader__.load({
 .dwsf-footRailButton:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}
 .dwsf-footBadge{position:absolute;top:4px;right:2px;min-width:15px;height:15px;padding:0 3px;border-radius:999px;background:var(--dsw-alias-state-warn-primary);color:var(--dsw-alias-label-primary-inverted);font-size:9px;line-height:15px;text-align:center;font-variant-numeric:tabular-nums}
 .dwsf-settings{display:flex;flex-direction:column;gap:8px;color:var(--dsw-alias-label-primary)}
+.dwsf-detailSection{display:flex;flex-direction:column;gap:8px;padding-top:4px}
+.dwsf-detailTitle{margin:0;font-size:13px;line-height:20px;font-weight:600;color:var(--dsw-alias-label-secondary)}
 .dwsf-settingRow{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:12px 14px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1)}
 .dwsf-settingCopy{display:flex;flex-direction:column;gap:2px;min-width:0}
 .dwsf-settingLabel{font-size:13px;line-height:20px}
 .dwsf-settingHint{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
-.dwsf-settingActions{display:flex;flex:none;align-items:center;gap:12px;padding-top:1px}
+.dwsf-settingActions{display:flex;flex:none;align-items:center;gap:8px;padding-top:1px;flex-wrap:wrap;justify-content:flex-end}
+.dwsf-input{width:min(320px,40vw);height:28px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px}
+.dwsf-input::placeholder{color:var(--dsw-alias-label-caption)}
+.dwsf-input:focus{outline:none;border-color:var(--dsw-alias-brand-primary)}
+.dwsf-select{width:auto;min-width:8em;cursor:pointer}
+.dwsf-settingSaved{flex:none;color:var(--dsw-alias-state-success-primary);font-size:12px;line-height:18px}
 .dwsf-link{padding:0;border:0;background:0 0;color:var(--dsw-alias-brand-primary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .dwsf-link:hover{color:var(--dsw-alias-label-primary)}
 .dwsf-btn{flex:none;height:28px;padding:0 12px;border:0;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;cursor:pointer}
 .dwsf-btn:hover{background:var(--dsw-alias-interactive-bg-active)}
-.dwsf-switch{flex:none;margin-top:1px;padding:0;border:0;background:0 0;cursor:pointer;border-radius:999px;line-height:0}
-.dwsf-switch:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
-.dwsf-switchWrap{display:inline-flex;flex:none;align-items:center;gap:8px}
-.dwsf-switchState{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}
-.dwsf-switchState[data-on="true"]{color:var(--dsw-alias-brand-primary)}
-.dwsf-switchTrack{display:inline-flex;align-items:center;width:36px;height:20px;padding:2px;border-radius:999px;background:var(--dsw-alias-border-l1);box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2);transition:background .16s ease,box-shadow .16s ease}
-.dwsf-switchTrack[data-on="true"]{background:var(--dsw-alias-brand-primary);box-shadow:none}
-.dwsf-switchThumb{width:16px;height:16px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .16s ease}
-.dwsf-switchTrack[data-on="true"] .dwsf-switchThumb{transform:translateX(14px)}
 .dwsf-pop{position:fixed;z-index:60;box-sizing:border-box;display:flex;flex-direction:column;width:min(360px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:60vh;border-radius:12px;background:var(--dsw-specific-menu);backdrop-filter:var(--dsw-menu-backdrop-filter);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);overflow:hidden}
 .dwsf-popFoot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border-top:.5px solid var(--dsw-alias-border-l2);font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
-.dwsf-popFootLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dwsf-popFootActions{flex:none;display:flex;align-items:center;gap:10px}
 .dwsf-popHead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:10px 12px 4px}
 .dwsf-popTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-size:14px;font-weight:500;line-height:20px}
 .dwsf-popCount{flex:none;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:16px;font-variant-numeric:tabular-nums}
@@ -2576,7 +3354,8 @@ window.__ModuleLoader__.load({
 .dwsf-sideHead{flex:none;display:flex;align-items:center;gap:10px;padding:14px 14px 10px;border-bottom:.5px solid var(--dsw-alias-border-l1)}
 .dwsf-sideTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-size:13px;font-weight:500;line-height:20px}
 .dwsf-sideBody{flex:1;min-height:0;overflow:auto;padding:12px 14px 18px;scrollbar-gutter:stable}
-.dwsf-sideHint{margin:0 0 10px;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}
+.dwsf-sideHint{margin:0 0 6px;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}
+.dwsf-sideFolder{margin:0 0 10px;color:var(--dsw-alias-label-caption);font-size:11px;line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dwsf-sideEmpty{padding:18px 2px;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}
 .dwsf-side .dwsf-previewBody{margin-top:8px;padding-right:0;overflow:visible}
 .dwsf-side .dwsf-digestName{font-size:12px}
@@ -2646,6 +3425,15 @@ window.__ModuleLoader__.load({
           uiWorkspace.openSession(sessionId)
         }
 
+        const openSettings = () => {
+          const navigation = ctx.get('pluginNavigation')
+          if (!navigation || typeof navigation.openBundle !== 'function') {
+            console.error('[workspace-session-filter] pluginNavigation service is unavailable')
+            return
+          }
+          navigation.openBundle(PACKAGE_NAME)
+        }
+
         ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main',
           key: PANEL_ID,
@@ -2657,61 +3445,17 @@ window.__ModuleLoader__.load({
           id: PANEL_ID,
           order: 10,
           label: () => t('panel.label'),
-          inject: () => ({ t, onOpen: openSession, onOpenPanel: openPanel }),
+          inject: () => ({ t, onOpen: openSession, onOpenPanel: openPanel, onOpenSettings: openSettings }),
         }, FooterEntry)), 'workspace-session-filter: sidebar footer')
 
-        ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
-          name: 'settings.section',
-          id: PANEL_ID,
-          order: 25,
-          label: () => t('panel.label'),
+        ctx.effect(() => ctx.slots.inject('plugins.detail.section', () => ctx.slots.register({
+          name: 'plugins.detail.section',
+          id: 'session-filter-settings',
+          order: 20,
+          locale: NS,
           inject: () => ({ t, onOpenPanel: openPanel }),
-        }, SettingsPage)), 'workspace-session-filter: settings section')
+        }, SettingsDetailSection)), 'workspace-session-filter: plugin detail settings')
 
-        ctx.effect(() => ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
-          name: 'settings.section.icon',
-          id: PANEL_ID,
-          order: 25,
-          label: () => t('panel.label'),
-        }, PanelGlyph)), 'workspace-session-filter: settings section icon')
-
-        ctx.effect(() => ctx.slots.inject('settings.plugins.tab', () => ctx.slots.register({
-          name: 'settings.plugins.tab',
-          id: PANEL_ID,
-          order: 30,
-          label: () => t('panel.label'),
-          inject: () => ({ t }),
-        }, SettingsPage)), 'workspace-session-filter: settings page')
-
-        /* The nav entry is opt-in, so its registration is created and dropped while
-         * the page runs instead of being decided once at apply time. */
-        ctx.effect(() => {
-          let dispose = null
-          const sync = () => {
-            if (navVisible() && !dispose) {
-              dispose = ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-                name: 'sidebar.panellist',
-                id: PANEL_ID,
-                order: 30,
-                label: () => t('panel.label'),
-              }, PanelGlyph))
-              return
-            }
-            if (!navVisible() && dispose) {
-              dispose()
-              dispose = null
-            }
-          }
-          const off = subscribeNav(sync)
-          sync()
-          return () => {
-            off()
-            if (dispose) {
-              dispose()
-              dispose = null
-            }
-          }
-        }, 'workspace-session-filter: nav icon')
       },
     }
   },

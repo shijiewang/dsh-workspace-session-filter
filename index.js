@@ -18,7 +18,7 @@ import * as zlib from 'node:zlib'
 import {
   existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs'
-import { dirname, join, sep } from 'node:path'
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { request as httpsRequest } from 'node:https'
 import { promises as dns } from 'node:dns'
@@ -669,17 +669,27 @@ function moduleDirectory() {
   }
 }
 
-function digestFolder() {
-  return join(activeHome(), 'session-digests')
+/**
+ * Where digests are written. An empty value means the default folder inside the
+ * active DSH home; anything else is honoured as given, with `~` and relative
+ * paths resolved so a path typed in the settings page behaves like a shell one.
+ */
+function digestFolder(raw) {
+  const value = typeof raw === 'string' ? raw.trim() : ''
+  if (value === '') return join(activeHome(), 'session-digests')
+  const expanded = value === '~'
+    ? homedir()
+    : value.startsWith('~/') ? join(homedir(), value.slice(1)) : value
+  return isAbsolute(expanded) ? resolve(expanded) : resolve(activeHome(), expanded)
 }
 
-function digestFolders() {
-  return [digestFolder()]
+function digestFolders(raw) {
+  return [digestFolder(raw)]
 }
 
-function listDigests() {
+function listDigests(rawDir) {
   const items = []
-  for (const folder of digestFolders()) {
+  for (const folder of digestFolders(rawDir)) {
     if (!existsSync(folder)) continue
     let names = []
     try { names = readdirSync(folder) } catch (error) { continue }
@@ -695,10 +705,10 @@ function listDigests() {
   return items.slice(0, 40)
 }
 
-function readDigest(rawName) {
+function readDigest(rawName, rawDir) {
   const name = String(rawName || '').replace(/^.*[\\/]/, '')
   if (!name.startsWith(DIGEST_PREFIX) || !name.endsWith('.md')) return null
-  for (const folder of digestFolders()) {
+  for (const folder of digestFolders(rawDir)) {
     const file = join(folder, name)
     if (!existsSync(file)) continue
     try {
@@ -728,7 +738,7 @@ function matchSession(known, rawId) {
   return undefined
 }
 
-function exportDigests(ids, titles, note) {
+function exportDigests(ids, titles, note, rawDir) {
   const known = new Map(sessionDirs().map((entry) => [entry.id, entry]))
   const digests = []
   const missing = []
@@ -750,7 +760,7 @@ function exportDigests(ids, titles, note) {
   const now = new Date()
   const stamp = stampLabel(now)
   const markdown = digestMarkdown(digests, { stamp, iso: now.toISOString(), note })
-  const target = digestFolder()
+  const target = digestFolder(rawDir)
   mkdirSync(target, { recursive: true })
   const file = join(target, `dsh-session-digest-${stamp}.md`)
   writeFileSync(file, markdown, 'utf8')
@@ -836,6 +846,36 @@ function readBody(request, limit = 1_000_000) {
   })
 }
 
+function queryOf(url) {
+  const at = url.indexOf('?')
+  return new URLSearchParams(at === -1 ? '' : url.slice(at + 1))
+}
+
+/**
+ * Archive or restore session directories through the workspace service. The
+ * service is the same one the shipped sidebar uses, so the catalog, the
+ * archived set and every open window update from a single call.
+ */
+async function shiftArchive(workspaces, ids, archive) {
+  const method = archive ? 'archiveSession' : 'unarchiveSession'
+  if (!workspaces || typeof workspaces[method] !== 'function') {
+    return { ok: false, error: 'the workspace registry is unavailable in this build' }
+  }
+  const done = []
+  const failed = []
+  for (const id of ids) {
+    try {
+      await (archive ? workspaces.archiveSession(id, {}) : workspaces.unarchiveSession(id))
+      done.push(id)
+    } catch (error) {
+      failed.push({ id, reason: error && error.message ? error.message : String(error) })
+    }
+  }
+  return archive
+    ? { ok: failed.length === 0, archived: done, failed }
+    : { ok: failed.length === 0, restored: done, failed }
+}
+
 function idList(body) {
   const value = body && body.ids
   if (!Array.isArray(value)) return []
@@ -858,25 +898,68 @@ function sendJson(response, statusCode, value, allowOrigin) {
   response.end(body)
 }
 
+/* A preflight must be bodyless: sending 204 with a body and content-length makes
+ * Chrome drop the response, so every POST fails with "Failed to fetch". */
+function sendNoContent(response, allowOrigin) {
+  const headers = {
+    'cache-control': 'no-store',
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'content-type, x-dsh-relay',
+    'access-control-max-age': '600',
+  }
+  if (typeof allowOrigin === 'string') headers['access-control-allow-origin'] = allowOrigin
+  response.writeHead(204, headers)
+  response.end()
+}
+
 /** True for the app's own pages: loopback origins, file:// and Electron's null origin. */
-function isLocalOrigin(origin) {
-  if (origin === 'null' || origin === 'file://') return true
+/* The Desktop shell serves its pages from a custom scheme (Chromium reports
+ * `dsh-app://app`), and packaged pages may arrive as `file://` or `null`. Those
+ * are trusted as the app itself; an http(s) origin is only trusted on loopback.
+ * `null` is refused for state-changing requests: any web page can sandbox an
+ * iframe into that origin and post to a guessed loopback port. */
+function isLocalOrigin(origin, mutating) {
   if (typeof origin !== 'string') return false
+  if (origin === 'null' || origin === 'file://') return mutating !== true
+  if (origin.toLowerCase().indexOf('dsh-app:') === 0) return true
+  const scheme = origin.slice(0, origin.indexOf(':') + 1).toLowerCase()
+  /* Other non-http schemes (browser extensions, other shells) may read the
+   * loopback relay but never change a session. */
+  if (scheme !== 'http:' && scheme !== 'https:') return mutating !== true
   return /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin)
 }
 
-function createRelay() {
+function createRelay(hooks) {
+  const archive = hooks && hooks.archive
+  const unarchive = hooks && hooks.unarchive
+  /* A caller that reports "Failed to fetch" may never have reached this server;
+   * the last few requests make that difference visible without a log file. */
+  const recent = []
   return createServer((request, response) => {
     const url = request.url || '/'
     const origin = request.headers.origin
-    const allowOrigin = origin === undefined ? '*' : (isLocalOrigin(origin) ? origin : null)
-    const reply = (statusCode, value) => sendJson(response, statusCode, value, allowOrigin)
+    const mutating = request.method === 'POST'
+    const allowOrigin = origin === undefined ? '*' : (isLocalOrigin(origin, mutating) ? origin : null)
+    const note = (statusCode) => {
+      recent.push({ at: Date.now(), method: request.method || '', url, origin: origin || '', status: statusCode })
+      if (recent.length > 200) recent.shift()
+    }
+    const reply = (statusCode, value) => {
+      note(statusCode)
+      sendJson(response, statusCode, value, allowOrigin)
+    }
     if (allowOrigin === null) {
+      note(403)
       sendJson(response, 403, { ok: false, error: 'origin not allowed' }, undefined)
       return
     }
     if (request.method === 'OPTIONS') {
-      reply(204, {})
+      note(204)
+      sendNoContent(response, allowOrigin)
+      return
+    }
+    if (request.method === 'GET' && url.startsWith('/requests')) {
+      reply(200, { ok: true, items: recent })
       return
     }
     if (request.method === 'POST' && request.headers['x-dsh-relay'] !== '1') {
@@ -891,7 +974,12 @@ function createRelay() {
           return
         }
         try {
-          reply(200, exportDigests(ids, body.titles, typeof body.note === 'string' ? body.note : ''))
+          reply(200, exportDigests(
+            ids,
+            body.titles,
+            typeof body.note === 'string' ? body.note : '',
+            typeof body.dir === 'string' ? body.dir : '',
+          ))
         } catch (error) {
           reply(200, { ok: false, error: error && error.message ? error.message : String(error) })
         }
@@ -928,6 +1016,26 @@ function createRelay() {
       }, (error) => reply(400, { ok: false, error: error.message }))
       return
     }
+    if (request.method === 'POST' && (url.startsWith('/archive') || url.startsWith('/unarchive'))) {
+      const wantsArchive = url.startsWith('/archive')
+      const handler = wantsArchive ? archive : unarchive
+      readBody(request).then((body) => {
+        const ids = idList(body)
+        if (ids.length === 0) {
+          reply(400, { ok: false, error: 'ids required' })
+          return
+        }
+        if (typeof handler !== 'function') {
+          reply(200, { ok: false, error: 'the workspace registry is unavailable in this build' })
+          return
+        }
+        Promise.resolve(handler(ids)).then(
+          (result) => reply(200, result),
+          (error) => reply(200, { ok: false, error: error && error.message ? error.message : String(error) }),
+        )
+      }, (error) => reply(400, { ok: false, error: error.message }))
+      return
+    }
     if (request.method !== 'GET') {
       reply(405, { ok: false, error: 'method not allowed' })
       return
@@ -938,13 +1046,13 @@ function createRelay() {
       return
     }
     if (url.startsWith('/digests')) {
-      reply(200, { ok: true, items: listDigests() })
+      const params = queryOf(url)
+      reply(200, { ok: true, folder: digestFolder(params.get('dir')), items: listDigests(params.get('dir')) })
       return
     }
     if (url.startsWith('/digest')) {
-      const query = url.indexOf('?')
-      const params = new URLSearchParams(query === -1 ? '' : url.slice(query + 1))
-      const found = readDigest(params.get('file'))
+      const params = queryOf(url)
+      const found = readDigest(params.get('file'), params.get('dir'))
       if (!found) {
         reply(404, { ok: false, error: 'digest not found' })
         return
@@ -1017,9 +1125,9 @@ function listenOn(server, port) {
   })
 }
 
-async function startRelay() {
+async function startRelay(hooks) {
   for (const port of PORTS) {
-    const server = createRelay()
+    const server = createRelay(hooks)
     const result = await listenOn(server, port)
     if (result.ok) {
       /* Warm the cache so the first Client poll is instant. */
@@ -1035,7 +1143,22 @@ export function apply(ctx) {
   let server = null
   let closed = false
 
-  const boot = startRelay().then((started) => {
+  /* Archive and restore are Host-side operations: the workspace service owns
+   * both the session list and the archived set, and the Client reaches it
+   * through this relay instead of crossing the package bridge. */
+  const workspaces = () => {
+    try {
+      return ctx && typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : undefined
+    } catch (error) {
+      return undefined
+    }
+  }
+  const hooks = {
+    archive: (ids) => shiftArchive(workspaces(), ids, true),
+    unarchive: (ids) => shiftArchive(workspaces(), ids, false),
+  }
+
+  const boot = startRelay(hooks).then((started) => {
     if (closed) {
       try { if (started) started.close() } catch (error) { /* ignore */ }
       return
@@ -1088,3 +1211,8 @@ export function apply(ctx) {
   else return disposeAll
   return undefined
 }
+
+/* Exposed for `test/relay.mjs`, which drives the real HTTP routes against a
+ * stub workspace service. The bundle entry stays `apply`; these names only add
+ * reachable seams for tests. */
+export { createRelay, shiftArchive }

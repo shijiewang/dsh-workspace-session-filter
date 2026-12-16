@@ -13,15 +13,43 @@ cleaning up old sessions.
 ## What you get
 
 - **A filter row at the bottom of the sidebar** (one whole row above Settings, not sharing a line with
-  other footer entries): `Running N` / `Awaiting N` / `Unread N` / `Today N`, each with its own hit
+  other footer entries): `Running N` / `Awaiting N` / `Unread N` / `Recent N`, each with its own hit
   count, followed by a **DeepSeek status lamp**. Clicking a chip opens a workspace-grouped session
-  list above the row; clicking a row opens that session.
-- **"Today" dimension**: sessions whose `updatedAt` is after local midnight.
-- **The full panel** (optional sidebar icon, off by default) with
-  `All / Running / Awaiting confirmation / Unread / Today / Favorites / More`, where `More` holds the
-  time windows `Last day / 3 days / Week / Month` (plus `Any time`).
-- **Manage old sessions**: multi-select, search by title or path, export a Markdown digest, move to
-  trash, or delete permanently — always after writing the digest.
+  list above the row; clicking a row opens that session. Hovering a chip explains it in one line,
+  and `Recent` says which window is in force.
+- **"Recent" dimension**: the footer's `Recent` chip is labelled with the range you chose — `Today`
+  (since local midnight), `Last day` (24 rolling hours), `Last 3 days`, `Last week` or `Last month`
+  (the default). Switch it under Recent range on the plugin's detail page. A session that is running
+  or waiting on you always counts as recent: the Host's timestamp is the last submitted prompt, so a
+  long turn would otherwise look stale.
+- **The full panel** (no sidebar nav icon) keeps four controls in its header:
+  `All / Favorites / Archived` tabs plus a `More` menu. `More` holds the time windows
+  `Any time / Last day / 3 days / Week / Month`. Running / Awaiting / Unread / Recent live in the footer
+  chips only; the panel does not repeat them.
+- **One tidy row**: the tabs, `Group`, the workspace picker, `More`, `Select & delete`, `Digests` and
+  `Clear filters` share a single line that wraps when the panel narrows. The three group captions and
+  their divider lines are gone
+  when the panel is narrow.
+- **Archived is a filter, not a layer**: the `Archived` tab lists archived sessions and nothing else,
+  with their own count; `All` keeps counting only the sessions you still work with. Archived rows offer
+  `Restore` and `Delete` only.
+- **A real table**: the panel header reads `Session / Workspace / Time / Actions`. All three data
+  columns sort from their own header, each with an arrow and `aria-sort`; time sorts newest-first by
+  default, names and workspaces start ascending. The `Workspace` column names the owning workspace
+  (`No workspace` when there is none), and clicking a workspace cell narrows the table to it — click
+  it again to clear. The workspace selector and `Group` do the same thing in other ways.
+- **An operations column**: every session row ends with a column that spells out its two everyday
+  actions — `Archive` (or `Restore` for an archived row) and `Delete`. Everything rarer lives under
+  `More`: `Write digest` and `Star session` / `Unstar session`, as words, one click deeper. The old
+  star icon column is gone.
+- **Manage old sessions**: multi-select, search by title or path, export a Markdown digest, archive or
+  restore, move to trash, or delete permanently — the destructive ones always after writing the digest.
+  The row-level `Delete` is the exception: it removes the session directory as is, with no digest and
+  no trash copy, because that is what a one-row cleanup is for. It is disabled — with the reason on
+  hover — for a session that is still running and for the one this window has open.
+- **Configurable digest folder**: the plugin's detail page (Settings → Plugins → Session Filter) holds a folder field (empty means
+  `session-digests/` in your data directory; `~` and relative paths are honoured), and every digest the
+  plugin writes — single row, batch export, and the column listing — uses it.
 - **Digest column**: a resizable, full-screenable right column that lists every exported digest and
   renders the Markdown of the selected one in place.
 - **DeepSeek status lamp**: green / yellow / red / grey dot driven by `status.deepseek.com`, with a
@@ -37,6 +65,10 @@ no real account data is shown.
 | --- | --- |
 | ![Filter row](docs/images/footer-dark-en.png) | ![Status card](docs/images/status-dark-en.png) |
 | ![Workspace-grouped popover](docs/images/popover-dark-en.png) | ![Full panel](docs/images/panel-dark-en.png) |
+
+The panel shot predates 1.7.0, which adds the `Session / Workspace / Time / Actions` header and the
+workspace column. The footer bar and status card are unchanged; the popover now groups its list
+by workspace, with the time at the right of each session's title line.
 
 ## Install
 
@@ -88,12 +120,14 @@ Prerequisites:
 
 ### After installing
 
-- The sidebar footer gains one row: `Running N` / `Awaiting N` / `Unread N` / `Today N` and the status
+- The sidebar footer gains one row: `Running N` / `Awaiting N` / `Unread N` / `Recent N` and the status
   lamp.
-- **No** sidebar icon appears by default. For the full panel, open `Settings → Session filter`
-  (also under `Settings → Plugins → Session filter`, and in the footer of the popover) and switch on
-  **Show in the left navigation**; the same page has an **Open panel** button, so you can reach the
-  panel without the icon. The switch is stored locally and survives reloads.
+- There is **no** sidebar nav entry and no switch for one. Open the full panel from the **Open the
+  filter** link at the foot of the chip popover. Settings live on the plugin's detail page,
+  `Settings → Plugins → Session Filter`: an **Open panel** button, a **Recent range** setting
+  (Today / Last day / Last 3 days / Last week / Last month) and the digest folder. The settings are
+  stored locally and survive reloads.
+  The **Settings** link at the bottom left of the popover goes straight to that plugin page.
 
 Uninstall: `plugin_manager({ action: "remove_bundle", target: "dsh-workspace-session-filter" })`.
 
@@ -108,15 +142,40 @@ while you were away (the built-in `completionUnread` signal, the same one the sh
 completion dot), and sessions whose `updatedAt` is newer than the last time you looked at them (tracked
 locally). Opening a session — from either list — marks it read.
 
-**Find one session among hundreds.** Turn on *Show in the left navigation*, open the panel, and use the
+**Find one session among hundreds.** Open a footer chip, follow *Open the filter* in the popover, and use the
 status tabs plus `More → Last week`. `Clear filters` resets everything.
+
+**Scan it like a table.** Every data column sorts: click `Session` or `Workspace` to order by name,
+click `Time` to flip between newest-first and oldest-first. Clicking a workspace cell shows only that
+project and clicking it again clears the filter; the `Workspace` selector and `Group` do the same.
+
+**Deal with one session.** Each row ends with two flat actions and a `More` menu. `Archive` files the
+session away through the app's own workspace registry (the sidebar and every open window update with it;
+a running session is not interrupted); `More → Write digest` produces a one-session Markdown file and
+`More → Star session` keeps it in the 收藏 tab. `Delete` removes the
+session directory from disk — no digest, no trash copy — but asks once in a dialog that names the
+session and says it cannot be undone. A running session has no delete at all: the action is disabled and
+its tooltip tells you to end the session first. The row of the session this window has open is refused
+after the dialog, because pulling that directory out would break the window you are looking at. Clicking
+any of these actions never opens the session.
+
+**Bring something back.** Press the `Archived` tab: the list switches to archived sessions only, each
+with an `Archived` tag, and their rows offer `Restore` and `Delete` (the delete there is physical too).
+Press `All` to leave that view.
+
+**Archive old sessions in bulk.** Press `Select & delete` → `Select all`, pick the sessions to clean up,
+then `Archive`. Archiving first is the ordered path to the permanent delete: the bulk
+`Delete permanently` button stays disabled until every selected session is archived (its tooltip says
+so), so a mistyped selection can only reach the trash, never `rm -rf`. Inside the `Archived` tab the
+same button is armed, and it still skips anything running and reports how many it left alone.
 
 **Clean up month-old experiments.** In the panel press `Select & delete`, search for e.g. `scratch`,
 tick the rows (the session you are currently looking at is locked and cannot be deleted), then:
 
-- `Export Markdown` — writes `dsh-session-digest-<date>-<time>.md` into `session-digests/` of your data
-  home, containing an index table (title, workspace, last activity, message count, top tools) and one
-  section per session with its user/assistant turns and tool calls;
+- `Export Markdown` — writes `dsh-session-digest-<date>-<time>.md` into the configured digest folder
+  (`session-digests/` of your data home unless you set another one), containing an index table (title,
+  workspace, last activity, message count, top tools) and one section per session with its
+  user/assistant turns and tool calls;
 - `Move to trash` — writes the digest first, then moves each session directory to
   `sessions/.trash/<timestamp>/<workspace>/`;
 - `Delete permanently` — writes the digest first, then removes the directories (`rm -rf`, no trash).
@@ -143,7 +202,7 @@ incidents with their state and time, and a click opens <https://status.deepseek.
   in-memory snapshots the shipped sidebar uses.
 - The only files it writes are Markdown digests under `<data home>/session-digests/`, plus the trash
   directories (`.trash/`) when you ask for them.
-- Preferences (seen timestamps, favorites, sidebar-icon switch, digest column width) live in
+- Preferences (seen timestamps, favorites, digest column width) live in
   `localStorage`.
 - The status lamp needs a network call that the browser cannot make (the feed sends no CORS headers),
   so the plugin's host half starts a **read-only** HTTP relay on `127.0.0.1:47100–47105`. It binds to
@@ -156,7 +215,7 @@ incidents with their state and time, and a click opens <https://status.deepseek.
 
 | File | Purpose |
 | --- | --- |
-| `client.js` | All UI: dictionaries, glyphs, the footer bar / panel / settings registrations, the dynamically registered sidebar icon, inline styles |
+| `client.js` | All UI: dictionaries, glyphs, the footer bar / panel / settings registrations, inline styles |
 | `index.js` | Host half: loopback relay for the status feed, session digests, trash and purge |
 | `cordis.patch.yml` | Inserts the `session-filter` entry into the profile composition |
 | `package.json` | Package metadata plus the `dsh.client` / `dsh.bundle` declarations |
@@ -175,15 +234,16 @@ profile" and ignored (that mismatch used to empty the list in `dsh web`).
 
 ## Implementation notes
 
-- **Panel seat**: the `sidebar.panellist` `id` and the `main` `key` are the same string
-  (`session-filter`), which is what makes the icon select this panel; `order: 30` places it after
-  plugins, schedules and context.
-- **Optional icon**: the sidebar icon is *registered and unregistered* as the switch flips, so turning
-  it off leaves no empty cell behind.
+- **Panel seat**: the `main` `key` is `session-filter`. The plugin does not register a
+  `sidebar.panellist` entry, so it never shows in the left navigation; the full panel is reachable
+  only from the chip popover's **Open the filter** link or the plugin detail page's **Open panel**
+  button.
 - **Footer seat**: registered in `sidebar.footer.action` and forced onto its own row
   (`[data-slot="sidebar.footer.action"]` gets `display: flex !important` because the slot outlet carries
   an inline `display: contents`). The popover is `position: fixed` above the chips, because the sidebar
   container clips absolutely positioned children.
+  The popover's bottom-left **Settings** link calls
+  `pluginNavigation.openBundle('dsh-workspace-session-filter')` to open the plugin detail page.
 - **Data**: the standard slot props `useSessions`, `useWorkspaces` and `useSessionStatus` — all
   `SnapshotSelectorHook`s, so a selector must be passed.
 - **Popover**: at most 360 px wide, clamped into the viewport; a capture-phase geometric hit test keeps
@@ -211,7 +271,7 @@ profile" and ignored (that mismatch used to empty the list in `dsh web`).
 `node --check client.js`, `node --check index.js` and `npm test` (a headless smoke test that renders the
 real components through a mini React harness and drives the chips, the popover, the panel, the manage
 flow and the settings page) pass. After installing, the DSH slot inspector shows `session-filter` in
-`sidebar.footer.action`, `sidebar.panellist` and `main`.
+`sidebar.footer.action` and `main`; `sidebar.panellist` is not registered.
 
 The agent-side tooling has no renderer, so the screenshots in `docs/images/` were produced by rendering
 the plugin's own client module in a plain browser page with the real design tokens and sample data.
