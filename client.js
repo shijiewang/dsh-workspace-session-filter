@@ -822,6 +822,7 @@ window.__ModuleLoader__.load({
      * on disk. Both shrink the list without waiting for the Host catalog to reload. */
     const trashedIds = new Set()
     let diskIds = null
+    let diskIdsAt = 0
     let diskMismatchWarned = false
 
     /**
@@ -939,7 +940,11 @@ window.__ModuleLoader__.load({
          * `mnemon-run-v1-` that never matches its catalog id), or it fell out of
          * the recency window — so those become "live extras" the activity chips
          * count and list, while 全部 and the time/unread chips stay quiet. */
-        const offDisk = Boolean(diskFilter) && !summary.blank && !diskFilter.has(bareSessionId(summary.id))
+        /* The snapshot can only speak for sessions that existed when it was
+         * requested. A session created or updated after that moment may simply
+         * have no directory in the older set, so it is not gone. */
+        const offDisk = Boolean(diskFilter) && !summary.blank && stamp > 0
+          && stamp < diskIdsAt && !diskFilter.has(bareSessionId(summary.id))
         /* Archived sessions are opt-in: they join the ordinary lists only while
          * the 已归档 filter is on, and then only behind their own tag. A subagent
          * stays out of the plain lists unless it is archived, which is a
@@ -2362,11 +2367,13 @@ window.__ModuleLoader__.load({
     }
 
     async function loadDiskIds() {
+      const requestedAt = Date.now()
       try {
         const data = await relayGet('/sessions')
         if (data && data.ok !== false && Array.isArray(data.ids)) {
           const ids = data.ids.map(bareSessionId).filter((id) => id !== '')
           diskIds = new Set(ids)
+          diskIdsAt = requestedAt
           return diskIds
         }
       } catch (error) { /* relay not up yet: leave the list as the Host reports it */ }

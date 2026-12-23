@@ -1019,6 +1019,18 @@ sandbox.fetch = async (url, options) => {
   findButton(tree, '完成').props.onClick()
   tree = renderInto(panelEntry[2])
 
+  /* A session created after the disk snapshot is not a deleted session. */
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.ok(requestLog.some((address) => address.indexOf('/sessions') !== -1),
+    'the purge refreshed the disk id snapshot')
+  byId.s14 = summary('s14', 'Gateway domain switch', { updatedAt: Date.now() })
+  listState.ids.push('s14')
+  workspaceState.items[0].sessionIds.push('s14')
+  hookStore.clear()
+  tree = renderInto(panelEntry[2])
+  assert.ok(textOf(tree).includes('Gateway domain switch'),
+    'a session created after the disk snapshot is not filtered out as deleted')
+
   console.log('smoke: ok')
 })().catch((error) => {
   console.error(error && error.stack ? error.stack : error)
